@@ -1,0 +1,2734 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<title>NEXUS</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%236d5ef1'/><stop offset='1' stop-color='%239b6df1'/></linearGradient></defs><rect width='48' height='48' rx='13' fill='url(%23g)'/><g transform='translate(6,6) scale(1.5)' fill='%23fff'><path d='M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2z'/><path d='M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z' opacity='.7'/></g></svg>">
+<style>
+/* ==========================================================================
+   NEXUS UI  (clean chat interface)
+   Sections: 1) vars/theme  2) layout  3) sidebar  4) topbar  5) messages
+             6) composer  7) modals  8) markdown/codebox  9) agent cards  10) responsive
+   ========================================================================== */
+
+/* ---------- 1) variables & theme ---------- */
+:root{
+  --bg:#0b0d12; --bg-panel:#11141c; --bg-elev:#171b26; --bg-hover:#1e2331;
+  --border:#242a3a; --text:#e9ecf5; --text-dim:#98a0b3; --text-faint:#697083;
+  --accent:#6d5ef1; --accent-2:#9b6df1; --accent-soft:rgba(109,94,241,.14);
+  --user-bubble:linear-gradient(135deg,#6d5ef1,#8f5df1);
+  --danger:#ef5a6f; --ok:#3ecf8e; --warn:#ffc88f;
+  --radius:14px; --shadow:0 10px 34px rgba(0,0,0,.38);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+html[data-theme="light"]{
+  --bg:#f4f5f9; --bg-panel:#ffffff; --bg-elev:#ffffff; --bg-hover:#edeff5;
+  --border:#e2e5ee; --text:#1c1f28; --text-dim:#5c6472; --text-faint:#9aa1b0;
+  --accent-soft:rgba(109,94,241,.10); --shadow:0 10px 28px rgba(20,24,40,.10);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:15px;line-height:1.55;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+::selection{background:var(--accent);color:#fff}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:var(--text-faint)}
+
+/* ---------- 2) layout ---------- */
+.app{display:flex;height:100dvh;overflow:hidden}
+
+/* ---------- 3) sidebar ---------- */
+.sidebar{width:284px;min-width:284px;background:var(--bg-panel);border-right:1px solid var(--border);display:flex;flex-direction:column;transition:margin-left .25s ease;z-index:40}
+.sidebar-header{padding:0 14px 10px;position:relative}
+.sidebar .sidebar-close{position:absolute;top:12px;right:10px;background:none;border:none}
+.brand{display:flex;align-items:center;gap:10px;height:56px}
+.brand-logo{width:24px;height:24px;border-radius:7px;flex:none;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;color:#fff}
+.brand-name{font-weight:700;font-size:24px;letter-spacing:.2px}
+.brand-ver{font-size:10px;font-weight:500;color:var(--text-faint);margin-left:7px;letter-spacing:.3px}
+.btn-new-chat{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:11px;font-size:14px;font-weight:600;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 4px 14px rgba(109,94,241,.35);transition:filter .15s,transform .1s}
+.btn-new-chat:hover{filter:brightness(1.1)}
+.btn-new-chat:active{transform:scale(.98)}
+.conv-list{flex:1;overflow-y:auto;padding:8px}
+.conv-group-label{font-size:11px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.8px;padding:10px 10px 6px}
+.conv-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;color:var(--text-dim);margin-bottom:2px;transition:background .12s;position:relative}
+.conv-item:hover{background:var(--bg-hover)}
+.conv-item.active{background:var(--accent-soft);color:var(--text)}
+.conv-item-icon{flex:none;opacity:.7;display:flex}
+.conv-item-title{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-del,.conv-dl{flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-faint);padding:4px;border-radius:6px;opacity:0;transition:opacity .12s,background .12s,color .12s}
+.conv-item:hover .conv-del,.conv-item:hover .conv-dl{opacity:1}
+.conv-del:hover{background:var(--bg-hover);color:var(--danger)}
+.conv-dl:hover{background:var(--bg-hover);color:var(--text)}
+/* no hover on touch: keep the delete affordance visible on mobile/touch instead of hover-gated */
+@media (hover:none),(pointer:coarse),(max-width:820px){.conv-del,.conv-dl{opacity:1}}
+.sidebar-footer{border-top:1px solid var(--border);padding:10px;display:flex;gap:8px}
+.sidebar-footer button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:9px;border-radius:10px;font-size:13px;color:var(--text-dim);transition:background .12s,color .12s}
+.sidebar-footer button:hover{background:var(--bg-hover);color:var(--text)}
+.backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:35}
+.backdrop.show{display:block}
+
+/* ---------- 4) topbar ---------- */
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.topbar{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--bg-panel) 82%,transparent);backdrop-filter:blur(10px)}
+.icon-btn{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--text-dim);transition:background .12s,color .12s;flex:none}
+.icon-btn:hover{background:var(--bg-hover);color:var(--text)}
+
+/* the span wrapping injected icons must not generate a box: an inline span would
+   align the svg on a text line (font strut) and shift it a few px up. display:contents
+   lets the svg behave exactly like the direct svg items of the other buttons. */
+.icon-btn>span{display:contents}
+#btn-menu{display:none}
+.chat-title{font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+
+.topbar-spacer{flex:1}
+.lang-toggle{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;flex:none}
+.lang-toggle button{padding:5px 9px;font-size:11.5px;font-weight:600;color:var(--text-dim);transition:background .12s,color .12s}
+.lang-toggle button.active{background:var(--accent-soft);color:var(--text)}
+
+/* ---------- 5) messages ---------- */
+.messages-wrap{flex:1;position:relative;overflow:hidden}
+.messages{height:100%;overflow-y:auto;padding:28px 20px 30px;scrollbar-gutter:stable}
+.messages-inner{max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.empty-state{max-width:640px;margin:8vh auto 0;text-align:center;padding:0 16px}
+.empty-logo{width:64px;height:64px;margin:0 auto 18px;border-radius:20px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 12px 34px rgba(109,94,241,.4)}
+.empty-state h1{font-size:26px;font-weight:700;margin-bottom:8px}
+.empty-state p{color:var(--text-dim);margin-bottom:28px}
+.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left}
+.suggestion{background:var(--bg-elev);border:1px solid var(--border);border-radius:13px;padding:14px;font-size:13.5px;color:var(--text-dim);cursor:pointer;transition:border-color .15s,transform .12s,background .15s;display:flex;flex-direction:column;gap:6px}
+.suggestion:hover{border-color:var(--accent);transform:translateY(-2px);background:var(--bg-hover)}
+.suggestion b{color:var(--text);font-size:13.5px}
+.suggestion .s-ico{font-size:18px}
+.msg{display:flex;gap:12px;animation:msgIn .25s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.msg-user{justify-content:flex-end}
+.avatar{width:32px;height:32px;border-radius:9px;flex:none;margin-top:2px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+.avatar.user{background:linear-gradient(135deg,#2d3348,#3a4160)}
+html[data-theme="light"] .avatar.user{background:linear-gradient(135deg,#dfe3ee,#cdd3e2);color:#3a4160}
+.msg-col{max-width:82%;min-width:0;display:flex;flex-direction:column}
+.msg-user .msg-col{align-items:flex-end}
+.msg-role{font-size:11.5px;font-weight:700;color:var(--text-faint);margin:0 2px 5px;text-transform:uppercase;letter-spacing:.6px}
+.bubble{padding:11px 15px;border-radius:16px;word-wrap:break-word;overflow-wrap:break-word}
+.msg-user .bubble{background:var(--user-bubble);color:#fff;border-bottom-right-radius:5px;max-width:100%}
+/* user message: preserve line breaks (multiline text / lists) instead of collapsing them into spaces */
+.msg-user .msg-content{white-space:pre-wrap}
+.msg-assistant .bubble{background:transparent;padding:2px 0;color:var(--text)}
+.msg-content{min-width:0}
+/* assistant turn: ordered transcript of text segments + tool/activity cards */
+.turn-stream{display:flex;flex-direction:column;min-width:0;color:var(--text)}
+.turn-stream>.msg-content{min-width:0}
+.turn-stream>.toolbox,.turn-stream>.chat-think,.turn-stream>.searchline{align-self:stretch;margin:6px 0}
+.turn-stream>.msg-content+.toolbox,.turn-stream>.toolbox+.msg-content{margin-top:10px}
+
+.msg-action{display:flex;align-items:center;gap:4px;padding:3px 9px;border:1px solid var(--border);border-radius:7px;font-size:11px;color:var(--text-dim);background:var(--bg-elev);transition:background .12s,color .12s,border-color .12s}
+.msg-action:hover{background:var(--bg-hover);color:var(--text);border-color:var(--text-faint)}
+.typing{display:flex;gap:5px;padding:8px 2px}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--text-faint);animation:bounce 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.15s}
+.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
+/* voice vumeter — equalizer bars next to the 3 dots, reactive to the TTS voice */
+.typing-row{display:flex;align-items:flex-end;gap:10px}
+.vm-eq{display:flex;align-items:flex-end;gap:3px;height:16px;padding:0 2px 8px}
+.vm-eq i{width:3px;height:100%;border-radius:2px;background:linear-gradient(180deg,var(--accent-2),var(--accent));transform-origin:bottom;transform:scaleY(.25)}
+/* mute active = voice off: don't render the bars, the space stays empty */
+body.voice-off .vm-eq{display:none}
+
+.btn-scroll-bottom{position:absolute;right:24px;bottom:18px;width:38px;height:38px;border-radius:50%;background:var(--bg-elev);border:1px solid var(--border);color:var(--text-dim);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+.btn-scroll-bottom.show{opacity:1;pointer-events:auto}
+.btn-scroll-bottom:hover{color:var(--text)}
+
+/* ---------- 6) composer ---------- */
+.composer-wrap{flex:none;padding:10px 20px 14px;padding-right:calc(20px + var(--sbw,0px))}
+.composer{max-width:780px;margin:0 auto;background:var(--bg-elev);border:1px solid var(--border);border-radius:18px;padding:10px 10px 10px 16px;display:flex;align-items:flex-end;gap:8px;transition:border-color .15s,box-shadow .15s}
+.composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+#input{flex:1;resize:none;border:none;outline:none;background:transparent;color:var(--text);font-family:inherit;font-size:15px;line-height:1.5;max-height:200px;padding:7px 0}
+#input::placeholder{color:var(--text-faint)}
+#input:disabled{opacity:.5}
+.btn-send{width:40px;height:40px;border-radius:12px;flex:none;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;display:flex;align-items:center;justify-content:center;transition:filter .15s,transform .1s,opacity .15s}
+.btn-send:hover{filter:brightness(1.12)}
+.btn-send:active{transform:scale(.94)}
+.btn-send:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.btn-send.stop{background:var(--danger)}
+.btn-mic{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-dim);transition:background .12s,color .12s}
+.btn-mic:hover{background:var(--bg-hover);color:var(--text)}
+.btn-mic.on{color:#fff;background:var(--danger);animation:micpulse 1.6s ease-in-out infinite}
+@keyframes micpulse{0%,100%{opacity:1}50%{opacity:.6}}
+.asr-caption{flex:1;min-width:0;max-height:200px;overflow-y:auto;color:var(--text);font-size:15px;line-height:1.5;padding:7px 0;white-space:pre-wrap;overflow-wrap:break-word;scrollbar-width:thin}
+.asr-caption .part{color:var(--text-faint);font-style:italic}
+.composer-note{max-width:780px;margin:8px auto 0;text-align:center;font-size:11px;line-height:16px;height:16px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.composer-note svg{vertical-align:-2px}
+/* tool console: collapsible per-run log of tool calls */
+.tc-bar{max-width:780px;margin:8px auto 10px;display:flex;justify-content:flex-end}
+.tc-bar[hidden]{display:none}
+.tc-toggle{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-faint);background:none;border:none;padding:2px 4px;cursor:pointer;transition:color .12s}
+.tc-toggle:hover{color:var(--text)}
+.toolconsole{max-width:780px;margin:0 auto 10px;background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;display:flex;flex-direction:column;max-height:40vh;overflow:hidden}
+.toolconsole[hidden]{display:none}
+.tc-head{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-size:11.5px;font-weight:700;color:var(--text-dim);border-bottom:1px solid var(--border);flex:none}
+.tc-close{background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:14px;line-height:1}
+.tc-close:hover{color:var(--text)}
+.tc-list{overflow-y:auto}
+.tc-entry{border-bottom:1px solid var(--border);padding:6px 12px;font-size:11.5px}
+.tc-entry:last-child{border-bottom:none}
+.tc-sum{cursor:pointer;display:flex;gap:6px;align-items:baseline;color:var(--text-dim)}
+.tc-sum:hover{color:var(--text)}
+.tc-sum .tc-name{font-weight:700;color:var(--text)}
+.tc-sum .tc-hint{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--text-faint)}
+.tc-body{display:none;margin-top:6px;padding:8px;border-radius:8px;background:var(--bg);font-family:var(--mono);font-size:11px;color:var(--text-dim);white-space:pre-wrap;word-break:break-word;max-height:26vh;overflow:auto}
+.tc-entry.open .tc-body{display:block}
+
+/* ---------- 7) modals ---------- */
+.modal-overlay{position:fixed;inset:0;background:rgba(5,6,10,.6);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:60;padding:16px}
+.modal-overlay.show{display:flex}
+.modal{width:100%;max-width:460px;max-height:86vh;display:flex;flex-direction:column;background:var(--bg-panel);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);animation:modalIn .2s ease;overflow:hidden}
+@keyframes modalIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 0;flex:none}
+.modal-header h2{font-size:17px;font-weight:700}
+.modal-body{padding:16px 20px 20px;display:flex;flex-direction:column;gap:16px;overflow-y:auto;min-height:0}
+/* License & credits modal */
+.lic-modal{width:100%;max-width:560px;max-height:86vh;display:flex;flex-direction:column;background:var(--bg-panel);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);animation:modalIn .2s ease;overflow:hidden}
+.lic-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);flex:none}
+.lic-badge{flex:none;padding:3px 10px;border-radius:7px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.5px}
+.lic-x{margin-left:auto}
+.lic-head-title{font-weight:700;font-size:15px;color:var(--text)}
+.lic-badge-line{margin:2px 0 12px}
+.lic-body{padding:18px 20px;overflow-y:auto;font-size:12.5px;line-height:1.65;color:var(--text-dim)}
+.lic-body p{margin:0 0 12px}
+.lic-body p:last-child{margin-bottom:0}
+.lic-body .lic-title{font-size:15px;font-weight:700;color:var(--text);margin-bottom:4px}
+.lic-body .lic-copy{font-weight:600;color:var(--accent)}
+.lic-body .lic-sec{font-size:11px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.8px;margin:12px 0 6px}
+.lic-body .lic-tp{margin:0;padding:7px 0;border-bottom:1px solid var(--border)}
+.lic-body .lic-tp:last-of-type{border-bottom:none;padding-bottom:0}
+.lic-body .lic-tp a{color:var(--accent);text-decoration:none}
+.lic-body .lic-tp a:hover{text-decoration:underline}
+.lic-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 20px;border-top:1px solid var(--border);font-size:12px;color:var(--text-faint);flex:none}
+.lic-foot a{color:var(--accent);text-decoration:none}
+.lic-foot a:hover{text-decoration:underline}
+/* about block + collapsible license (modal About) */
+.about{padding:2px 0 16px;margin-bottom:14px;border-bottom:1px solid var(--border)}
+.about-id{display:flex;align-items:baseline;margin-bottom:6px}
+.about-name{font-weight:700;font-size:19px;letter-spacing:.2px;color:var(--text)}
+.about-ver{font-size:10px;font-weight:500;color:var(--text-faint);margin-left:7px;letter-spacing:.3px}
+.about-tag{margin:0 0 14px;color:var(--text-dim);font-size:13px;line-height:1.5}
+.about-actions{display:flex;gap:20px;flex-wrap:wrap}
+.about-actions a{color:var(--accent);text-decoration:none;font-size:12.5px;font-weight:600}
+.about-actions a:hover{text-decoration:underline}
+.lic-details summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.8px;padding:4px 0;user-select:none}
+.lic-details summary::-webkit-details-marker{display:none}
+.lic-details summary::before{content:"▸";font-size:11px;transition:transform .15s}
+.lic-details[open] summary::before{transform:rotate(90deg)}
+.lic-details[open] summary{margin-bottom:10px}
+.field label{display:block;font-size:12.5px;font-weight:600;color:var(--text-dim);margin-bottom:6px}
+.field select,.field input[type=text]{width:100%;background:var(--bg-elev);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 12px;font-size:14px;font-family:inherit;outline:none;transition:border-color .15s}
+.field select:focus,.field input:focus{border-color:var(--accent)}
+.seg{display:flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.seg button{flex:1;padding:9px;font-size:13px;color:var(--text-dim);transition:background .12s,color .12s}
+.seg button.active{background:var(--accent-soft);color:var(--text);font-weight:600}
+.switch-row{display:flex;align-items:center;justify-content:space-between}
+.switch-row span{font-size:13px;color:var(--text-dim)}
+.toggle{position:relative;width:44px;height:24px;flex:none}
+.toggle input{opacity:0;width:0;height:0}
+.toggle .track{position:absolute;inset:0;background:var(--border);border-radius:24px;transition:.15s}
+.toggle .track:before{content:"";position:absolute;height:18px;width:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.toggle input:checked + .track{background:var(--accent)}
+.toggle input:checked + .track:before{transform:translateX(20px)}
+
+/* ---------- 8) markdown / codebox ---------- */
+.msg-content h1,.msg-content h2,.msg-content h3,.msg-content h4{margin:16px 0 8px;line-height:1.3}
+.msg-content h1{font-size:1.3em}.msg-content h2{font-size:1.2em}.msg-content h3{font-size:1.1em}.msg-content h4{font-size:1em}
+.msg-content h1:first-child,.msg-content h2:first-child,.msg-content h3:first-child{margin-top:0}
+.msg-content ul,.msg-content ol{margin:6px 0 12px;padding-left:22px}
+.msg-content li{margin-bottom:4px}
+.msg-content p{margin:0 0 10px}
+.msg-content p:last-child{margin-bottom:0}
+.msg-content blockquote{margin:10px 0;padding:8px 14px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 10px 10px 0;color:var(--text-dim)}
+.msg-content hr{border:none;border-top:1px solid var(--border);margin:14px 0}
+.msg-content a{color:var(--accent-2)}
+.msg-content img{max-width:min(100%,480px);max-height:320px;width:auto;height:auto;object-fit:contain;border:1px solid var(--border);border-radius:10px;cursor:zoom-in}
+.msg-user .msg-content a{color:#fff;text-decoration:underline}
+.msg-content table{border-collapse:collapse;margin:12px 0;width:100%;font-size:13.5px}
+.msg-content th,.msg-content td{border:1px solid var(--border);padding:7px 11px;text-align:left}
+.msg-content th{background:var(--bg-elev);font-weight:600}
+.msg-content code{font-family:var(--mono);font-size:.86em;background:var(--accent-soft);border:1px solid var(--border);padding:1.5px 6px;border-radius:6px}
+.codebox{margin:12px 0;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bg)}
+html[data-theme="light"] .codebox{background:#f8f9fc}
+.codebox-head{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 6px 14px;background:var(--bg-elev);border-bottom:1px solid var(--border)}
+.codebox-lang{font-size:11px;font-family:var(--mono);color:var(--text-faint);text-transform:uppercase;letter-spacing:.5px}
+.codebox-copy{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-dim);padding:4px 8px;border-radius:7px;transition:background .12s,color .12s}
+.codebox-copy:hover{background:var(--bg-hover);color:var(--text)}
+.codebox pre{padding:14px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.6;margin:0}
+.codebox pre code{background:none;border:none;padding:0}
+
+/* ---------- 9) agent cards (thinking / tool / search / warn) ---------- */
+.chat-think{align-self:stretch;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;margin:4px 0;overflow:hidden}
+.chat-think summary{cursor:pointer;padding:8px 14px;font-size:12.5px;color:var(--text-dim);user-select:none}
+.chat-think summary:hover{color:var(--text)}
+.chat-think pre{white-space:pre-wrap;margin:0;padding:10px 14px;max-height:220px;overflow-y:auto;font-family:var(--mono);font-size:12px;color:var(--text-dim);border-top:1px solid var(--border)}
+.toolbox{align-self:stretch;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;margin:4px 0;overflow:hidden}
+.toolbox summary{cursor:pointer;padding:8px 14px;font-size:12.5px;color:var(--text-dim);user-select:none;font-family:var(--mono)}
+.toolbox summary:hover{color:var(--text)}
+.toolbox pre{white-space:pre-wrap;margin:0;padding:10px 14px;max-height:200px;overflow-y:auto;font-family:var(--mono);font-size:12px;color:var(--text-dim);border-top:1px solid var(--border)}
+.searchline{align-self:stretch;font-size:12.5px;color:var(--text-dim);padding:6px 14px;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;margin:4px 0;overflow-wrap:anywhere}
+.searchline a{color:var(--accent-2);text-decoration:none;margin-right:10px;word-break:break-all;overflow-wrap:anywhere}
+.warnline{align-self:stretch;color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent);border-radius:12px;padding:8px 14px;font-size:12.5px;margin:4px 0}
+.errline{align-self:stretch;color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);background:color-mix(in srgb,var(--danger) 8%,transparent);border-radius:12px;padding:8px 14px;font-size:12.5px;margin:4px 0}
+.meta{align-self:stretch;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-faint);margin:2px 0 8px}
+
+/* ---------- 3b) mode switch + sessions + shares ---------- */
+.mode-switch{display:flex;gap:6px;padding:0 14px 10px}
+.mode-switch button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:10px;font-size:12.5px;font-weight:600;color:var(--text-dim);border:1px solid var(--border);transition:background .12s,color .12s,border-color .12s}
+.mode-switch button:hover{background:var(--bg-hover);color:var(--text)}
+.mode-switch button.active{background:var(--accent-soft);color:var(--text);border-color:var(--accent)}
+.conv-when{font-size:10.5px;color:var(--text-faint);margin-left:5px}
+.conv-empty{font-size:12px;color:var(--text-faint);padding:8px 10px}
+.shares-list{display:flex;flex-direction:column;gap:6px}
+.share-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim);background:var(--bg-elev);border:1px solid var(--border);border-radius:9px;padding:7px 10px}
+.share-row .spath{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:11.5px}
+.share-row .sexp{flex:none;font-size:10.5px;color:var(--text-faint)}
+.share-row button{flex:none;padding:3px 8px;border-radius:7px;font-size:11px;color:var(--text-dim);transition:background .12s,color .12s}
+.share-row button:hover{background:var(--bg-hover);color:var(--text)}
+.share-empty{font-size:12px;color:var(--text-faint);padding:4px 0}
+.sharebtn{margin-left:6px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--accent-2);font-size:11.5px;cursor:pointer;transition:border-color .12s}
+.sharebtn:hover{border-color:var(--accent)}
+
+/* ---------- 3c) pi project picker ---------- */
+.pi-project{padding:2px 14px 10px}
+.pi-project-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 5px}
+.pi-project-label{font-size:10.5px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.8px}
+.pi-project-del{flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--text-faint);border:none;background:none;border-radius:6px;cursor:pointer;transition:color .12s,background .12s}
+.pi-project-del:not(:disabled):hover{color:var(--danger);background:var(--bg-hover)}
+.pi-project-del:disabled{opacity:.35;cursor:not-allowed}
+.pi-project select{width:100%;background:var(--bg-elev);border:1px solid var(--border);color:var(--text-dim);border-radius:9px;padding:7px 10px;font-size:12px;font-family:inherit;outline:none;cursor:pointer}
+.pi-project select:focus{border-color:var(--accent)}
+/* ---------- 3e) pi project explorer (file browser modal) ---------- */
+.explorer-body{gap:10px}
+.explorer-nav{display:flex;gap:8px;align-items:center}
+.explorer-nav select{flex:1;min-width:0;background:var(--bg-elev);border:1px solid var(--border);color:var(--text-dim);border-radius:9px;padding:7px 10px;font-size:12px;font-family:inherit;outline:none;cursor:pointer}
+.explorer-nav select:focus{border-color:var(--accent)}
+.explorer-crumbs{font-size:11px;display:flex;flex-wrap:wrap;align-items:center;gap:1px;word-break:break-all}
+.explorer-crumb{background:none;border:none;color:var(--accent);cursor:pointer;font-family:inherit;font-size:11px;padding:1px 4px;border-radius:5px}
+.explorer-crumb:hover{background:var(--bg-hover)}
+.explorer-crumb.cur{color:var(--text-dim);cursor:default}
+.explorer-crumb.cur:hover{background:none}
+.explorer-sep{color:var(--text-faint);user-select:none}
+.explorer-list{max-height:250px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)}
+.explorer-row{display:flex;align-items:center;gap:9px;padding:7px 11px;font-size:12.5px;color:var(--text-dim);cursor:pointer}
+.explorer-row+.explorer-row{border-top:1px solid var(--border)}
+.explorer-row:hover{background:var(--bg-hover);color:var(--text)}
+.explorer-row.file{cursor:default;color:var(--text-faint)}
+.explorer-row.file:hover{background:none;color:var(--text-faint)}
+.explorer-row svg{flex:none;opacity:.75}
+.explorer-empty{padding:14px;text-align:center;font-size:12px;color:var(--text-faint)}
+.explorer-err{font-size:11.5px;color:var(--danger)}
+.explorer-err:empty{display:none}
+.explorer-mkdir{display:flex;gap:8px}
+.explorer-mkdir input{flex:1;min-width:0;background:var(--bg-elev);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:8px 11px;font-size:12.5px;font-family:inherit;outline:none}
+.explorer-mkdir input:focus{border-color:var(--accent)}
+.explorer-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 13px;border-radius:9px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-dim);font-size:12.5px;font-family:inherit;font-weight:600;cursor:pointer;transition:background .12s,color .12s}
+.explorer-btn:hover{background:var(--bg-hover);color:var(--text)}
+.explorer-btn:disabled{opacity:.45;cursor:default}
+.explorer-btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));border:none;color:#fff}
+.explorer-btn.primary:hover{filter:brightness(1.08)}
+
+/* ---------- 3d) pi logo + attachments + mute ---------- */
+.pilog-ico{display:flex;align-items:center;justify-content:center}
+.modechat-ico{display:flex;align-items:center;justify-content:center}
+.pilog{width:15px;height:15px;display:block}
+.attstrip{max-width:780px;margin:0 auto 8px;display:flex;gap:8px;flex-wrap:wrap}
+.attstrip:empty{display:none}
+.att-chip{display:flex;align-items:center;gap:6px;background:var(--bg-elev);border:1px solid var(--border);border-radius:9px;padding:5px 8px;font-size:12px;color:var(--text-dim)}
+.att-chip img{width:28px;height:28px;object-fit:cover;border-radius:5px}
+.att-chip .x{cursor:pointer;color:var(--danger);padding:0 2px;font-weight:700}
+.btn-clip{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-dim);transition:background .12s,color .12s}
+.btn-clip:hover{background:var(--bg-hover);color:var(--text)}
+.btn-think{width:40px;height:40px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-dim);transition:background .12s,color .12s}
+.btn-think:hover{background:var(--bg-hover);color:var(--text)}
+.btn-think.lit{color:#ffc857}
+.btn-think.lit svg{filter:drop-shadow(0 0 3px rgba(255,200,87,.8))}
+.think-anchor{position:relative;display:flex;flex:none}
+.think-menu{position:absolute;bottom:calc(100% + 8px);left:0;min-width:132px;padding:4px;z-index:30;background:var(--bg-panel);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow)}
+.think-menu .ti{display:block;width:100%;padding:6px 9px;text-align:left;background:none;border:0;border-radius:6px;color:var(--text);font-family:inherit;font-size:13px;cursor:pointer}
+.think-menu .ti:hover{background:var(--bg-hover)}
+.think-menu .ti.cur{color:var(--accent);font-weight:600}
+.user-imgrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:2px 0 8px}
+.user-imgrow img{max-width:150px;max-height:150px;border-radius:12px;border:1px solid var(--border);object-fit:cover}
+.user-filerow{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin:2px 0 8px}
+.user-filechip{display:flex;align-items:center;gap:6px;background:var(--bg-elev);border:1px solid var(--border);border-radius:9px;padding:5px 8px;font-size:12px;color:var(--text-dim);max-width:220px}
+.user-filechip .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- model row (settings: read-only model info + re-detect, like classic) ---------- */
+.model-row{display:flex;gap:8px;align-items:center}
+.model-row input[type=text]{flex:1;min-width:0;width:auto}
+.model-refresh{flex:none;width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-dim);display:flex;align-items:center;justify-content:center;transition:background .12s,color .12s}
+.model-refresh:hover{background:var(--bg-hover);color:var(--text)}
+.model-row2{display:flex;gap:8px;margin-top:8px}
+.model-row2 button{flex:1;padding:8px 10px;border-radius:9px;border:1px solid var(--border);background:var(--bg-elev);color:var(--text-dim);font-size:12px;transition:background .12s,color .12s}
+.model-row2 button:hover{background:var(--bg-hover);color:var(--text)}
+.model-status{margin-top:8px;font-size:11.5px;color:var(--text-dim);min-height:14px;word-break:break-word}
+
+/* ---------- 10) responsive ---------- */
+@media (min-width:821px){
+  body.sidebar-collapsed .sidebar{margin-left:-284px}
+  body.sidebar-collapsed #btn-menu{display:flex}
+}
+@media (max-width:820px){
+  .sidebar{position:fixed;left:0;top:0;bottom:0;margin-left:-300px;box-shadow:var(--shadow)}
+  .sidebar.open{margin-left:0}
+  .sidebar .sidebar-close{display:flex}
+  #btn-menu{display:flex}
+  .msg-col{max-width:92%}
+  .suggestions{grid-template-columns:1fr}
+  .chat-title{max-width:34vw}
+}
+/* phones: narrow composer -> compact icons + reduced gap/padding,
+   so the textarea stays wide and the placeholder doesn't wrap */
+@media (max-width:520px){
+  .composer{padding:8px 8px 8px 12px;gap:6px}
+  .btn-think,.btn-clip,.btn-mic,.btn-send{width:36px;height:36px;border-radius:11px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ============================ SIDEBAR ============================ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2z"/><path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z" opacity=".7"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">NEXUS <span class="brand-ver" id="brand-ver"></span></div>
+        </div>
+      </div>
+      <button class="icon-btn sidebar-close" id="btn-close-sidebar" data-i18n-title="close" aria-label="close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <button class="btn-new-chat" id="btn-new">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span id="btn-new-label"></span>
+      </button>
+    </div>
+    <div class="mode-switch" id="mode-switch">
+      <button data-mode="chat" class="active"><span class="modechat-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span data-i18n="mode_chat"></span></button>
+      <button data-mode="pi"><span class="pilog-ico"><svg class="pilog" viewBox="0 0 800 800" role="img" aria-label="pi"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/><path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/><path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></svg></span><span data-i18n="mode_pi"></span></button>
+    </div>
+    <div class="pi-project" id="pi-project-wrap" style="display:none">
+      <div class="pi-project-head">
+        <div class="pi-project-label" data-i18n="pi_project"></div>
+        <button type="button" class="pi-project-del" id="pi-project-del" data-i18n-title="delete_project" aria-label="delete project"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+      </div>
+      <select id="pi-project"></select>
+    </div>
+    <div class="conv-list" id="conv-list"></div>
+    <div class="sidebar-footer">
+      <button id="btn-settings">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span data-i18n="settings"></span>
+      </button>
+    </div>
+  </aside>
+  <div class="backdrop" id="backdrop"></div>
+
+  <!-- ============================ MAIN ============================ -->
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="btn-menu" data-i18n-title="menu">
+        <!-- 18-unit viewBox so the 3 bars land on integer pixels at 18px: a 24-unit
+             viewBox scaled to 18px put the middle bar on a whole pixel and the outer
+             bars on half-pixels, making the middle bar look thicker (DPR=1 desktop). -->
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 5h14M2 9h14M2 13h14"/></svg>
+      </button>
+      <div class="chat-title" id="chat-title" data-i18n="current"></div>
+      <div class="topbar-spacer"></div>
+      <div class="lang-toggle" id="lang-toggle">
+        <button data-lang="it">IT</button>
+        <button data-lang="en">EN</button>
+      </div>
+      <button class="icon-btn" id="btn-theme" data-i18n-title="theme"><span id="theme-icon"></span></button>
+      <button class="icon-btn" id="btn-shares" data-i18n-title="shares_title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
+      <button class="icon-btn" id="btn-mute" data-i18n-title="mute"><span id="mute-icon"></span></button>
+      <button class="icon-btn" id="btn-about" data-i18n-title="about" aria-label="about"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+    </header>
+
+    <div class="messages-wrap">
+      <div class="messages" id="messages"></div>
+      <button class="btn-scroll-bottom" id="btn-scroll-bottom" data-i18n-title="scroll_bottom">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+      </button>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="attstrip" id="attstrip"></div>
+      <div class="tc-bar" id="tc-bar" hidden>
+        <button type="button" class="tc-toggle" id="tc-toggle"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> <span id="tc-count">0</span> <span data-i18n="console_toggle"></span></button>
+      </div>
+      <div class="toolconsole" id="toolconsole" hidden>
+        <div class="tc-head"><span data-i18n="console_title"></span><button type="button" class="tc-close" id="tc-close" data-i18n-title="console_close">✕</button></div>
+        <div class="tc-list" id="tc-list"></div>
+      </div>
+      <div class="composer">
+        <span class="think-anchor">
+          <button type="button" class="btn-think" id="btn-think" data-i18n-title="set_thinking" aria-label="thinking level"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
+          <div class="think-menu" id="think-menu" hidden></div>
+        </span>
+        <button type="button" class="btn-clip" id="btn-clip" data-i18n-title="attach" aria-label="attach"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+        <input type="file" id="file-input" multiple hidden accept="image/*,.txt,.md,.json,.csv,.py,.js,.html,.css,.pdf">
+        <textarea id="input" rows="1" data-i18n-ph="placeholder"></textarea>
+        <div class="asr-caption" id="asr-caption" hidden><span id="asr-committed"></span><span class="part" id="asr-partial"></span></div>
+        <button type="button" class="btn-mic" id="btn-mic" data-i18n-title="mic_title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+        <button class="btn-send" id="btn-send" data-i18n-title="send"></button>
+      </div>
+      <div class="composer-note" id="composer-note"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ SETTINGS MODAL ============================ -->
+<div class="modal-overlay" id="modal-settings">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 data-i18n="settings"></h2>
+      <button class="icon-btn" id="btn-close-settings" data-i18n-title="close">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label data-i18n="set_model"></label>
+        <div class="model-row">
+          <select id="set-model-sel"></select>
+          <button type="button" class="model-refresh" id="model-refresh" data-i18n-title="model_refresh"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
+        </div>
+        <div class="model-row2">
+          <button type="button" id="model-select" data-i18n="model_select"></button>
+        </div>
+        <div class="model-status" id="model-status"></div>
+      </div>
+      <div class="field">
+        <label data-i18n="set_engine"></label>
+        <select id="set-engine">
+          <option value="edge" data-i18n="engine_edge"></option>
+          <option value="titl" data-i18n="engine_titl"></option>
+        </select>
+      </div>
+      <div class="field">
+        <label data-i18n="set_voice"></label>
+        <select id="set-voice"></select>
+      </div>
+      <div class="field">
+        <label data-i18n="set_sync"></label>
+        <select id="set-sync">
+          <option value="sync" data-i18n="sync_sync"></option>
+          <option value="fast" data-i18n="sync_fast"></option>
+        </select>
+      </div>
+      <div class="field">
+        <label data-i18n="set_toolcards"></label>
+        <select id="set-toolcards">
+          <option value="off" data-i18n="toolcards_off"></option>
+          <option value="on" data-i18n="toolcards_on"></option>
+        </select>
+      </div>
+      <div class="field switch-row">
+        <span data-i18n="set_search"></span>
+        <label class="toggle"><input type="checkbox" id="set-search" checked><span class="track"></span></label>
+      </div>
+      <div class="field switch-row">
+        <span data-i18n="set_asrdraft"></span>
+        <label class="toggle"><input type="checkbox" id="set-asrdraft"><span class="track"></span></label>
+      </div>
+      <div class="field">
+        <label data-i18n="set_asrlang"></label>
+        <select id="set-asrlang">
+          <option value="it">Italiano</option>
+          <option value="en">English</option>
+          <option value="it,en">IT + EN</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ SHARES MODAL ============================ -->
+<div class="modal-overlay" id="modal-shares">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 data-i18n="shares_title"></h2>
+      <button class="icon-btn" id="btn-close-shares" data-i18n-title="close">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label data-i18n="set_shares"></label>
+        <div id="shares-list" class="shares-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- pi project explorer: navigate folders, create, select (cross-platform) -->
+<div class="modal-overlay" id="modal-explorer">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 data-i18n="explorer_title"></h2>
+      <button class="icon-btn" id="btn-close-explorer" data-i18n-title="close">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body explorer-body">
+      <div class="explorer-nav">
+        <select id="explorer-root" data-i18n-title="explorer_root"></select>
+        <button class="icon-btn" id="explorer-up" data-i18n-title="explorer_up">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </div>
+      <div class="explorer-crumbs" id="explorer-crumbs"></div>
+      <div class="explorer-list" id="explorer-list"></div>
+      <div class="explorer-err" id="explorer-err"></div>
+      <div class="explorer-mkdir">
+        <input type="text" id="explorer-newname" data-i18n-ph="explorer_newname">
+        <button type="button" class="explorer-btn" id="explorer-mkdir-btn" data-i18n="explorer_create"></button>
+      </div>
+      <button type="button" class="explorer-btn primary" id="explorer-select" data-i18n="explorer_select"></button>
+    </div>
+  </div>
+</div>
+
+<!-- License & credits modal -->
+<div class="modal-overlay" id="modal-license">
+  <div class="lic-modal" role="dialog" aria-modal="true">
+    <div class="lic-head">
+      <span class="lic-head-title" data-i18n="about">Informazioni</span>
+      <button class="icon-btn lic-x" id="btn-close-license" data-i18n-title="close" aria-label="close">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="lic-body">
+      <div class="about">
+        <div class="about-id"><span class="about-name">NEXUS</span><span class="about-ver" id="about-ver"></span></div>
+        <p class="about-tag" data-i18n="about_tagline">Assistente AI locale, con voce e agente di coding.</p>
+        <div class="about-actions">
+          <a href="https://github.com/domg73/nexus" target="_blank" rel="noopener">GitHub &#8599;</a>
+          <a href="https://www.paypal.com/paypalme/domg73" target="_blank" rel="noopener"><span data-i18n="about_donate">Donazione</span> &#8599;</a>
+        </div>
+      </div>
+      <details class="lic-details">
+        <summary data-i18n="lic_title">Licenze e crediti</summary>
+        <div class="lic-badge-line"><span class="lic-badge">MIT</span></div>
+      <p class="lic-copy">Copyright (c) 2026 Domenico Giuffrida</p>
+      <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+      <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+      <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+      <p class="lic-sec" data-i18n="lic_thirdparty">Componenti di terze parti</p>
+      <p class="lic-tp"><a href="https://github.com/earendil-works/pi" target="_blank" rel="noopener">Pi coding agent</a> &mdash; MIT</p>
+      <p class="lic-tp"><a href="https://github.com/rany2/edge-tts" target="_blank" rel="noopener">edge-tts</a> &mdash; LGPL-3.0-only AND MIT</p>
+      <p class="lic-tp"><a href="https://github.com/dkaraush/tinyasr" target="_blank" rel="noopener">tinyasr</a> &mdash; GNU GPL v3.0-or-later</p>
+      <p class="lic-tp"><a href="https://github.com/snakers4/silero-vad" target="_blank" rel="noopener">Silero VAD</a> &mdash; MIT</p>
+      <p class="lic-tp"><a href="https://github.com/markedjs/marked" target="_blank" rel="noopener">marked</a> &mdash; MIT</p>
+      <p class="lic-tp"><a href="https://github.com/cure53/DOMPurify" target="_blank" rel="noopener">DOMPurify</a> &mdash; Apache-2.0 / MPL-2.0</p>
+      <p class="lic-tp"><a href="https://github.com/KaTeX/KaTeX" target="_blank" rel="noopener">KaTeX</a> &mdash; MIT</p>
+      <p class="lic-tp"><a href="https://github.com/MithrilMan/teacher-in-the-loop" target="_blank" rel="noopener">teacher-in-the-loop (titl)</a> &mdash; Apache-2.0</p>
+      <p class="lic-tp"><a href="https://github.com/espeak-ng/espeak-ng" target="_blank" rel="noopener">eSpeak NG / phonemizer-fork</a> &mdash; GNU GPL v3.0</p>
+      <p class="lic-tp"><a href="https://github.com/hexgrad/misaki" target="_blank" rel="noopener">Misaki</a> &mdash; Apache-2.0</p>
+      <p class="lic-tp"><a href="https://github.com/savoirfairelinux/num2words" target="_blank" rel="noopener">num2words</a> &mdash; LGPL-2.1</p>
+      </details>
+    </div>
+    <div class="lic-foot">
+      <span>NEXUS</span>
+      <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">opensource.org/license/mit &#8599;</a>
+    </div>
+  </div>
+</div>
+
+<script src="/vendor.js"></script>
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script src="/vendor/katex/katex.min.js"></script>
+<script>
+'use strict';
+/* ==========================================================================
+   NEXUS  (logic)
+   1) translations   2) icons   3) state/settings   4) markdown   5) TTS
+   6) SSE + send/stop   7) rendering   8) settings/UI   9) init
+   ========================================================================== */
+
+/* ==========================================================================
+   APP VERSION — the single place to edit by hand: change the string here.
+   The version updates on its own in the brand (topbar) and in the About modal;
+   it is not scattered through the markup, so it is easy to find and change.
+   ========================================================================== */
+const APP_VERSION = "1.0.0";
+// the version lives only here: inject it into the brand (topbar) and the About modal
+{
+  const v = "v" + APP_VERSION;
+  const bv = document.getElementById("brand-ver");
+  const av = document.getElementById("about-ver");
+  if (bv) bv.textContent = v;
+  if (av) av.textContent = v;
+}
+
+/* ---------- 1) translations ---------- */
+const TRANSLATIONS = {
+  it: {
+
+    new_chat: "Nuova chat", new_session: "Nuova sessione", settings: "Impostazioni", conversations: "Conversazioni", delete: "Elimina", no_conversations: "Nessuna conversazione salvata. Invia un messaggio per iniziarne una.", confirm_delete: "Eliminare questa conversazione?", confirm_delete_session: "Eliminare questa sessione?", delete_project: "Elimina progetto e cartella", confirm_delete_project: "Eliminare il progetto {name} e la sua cartella? File e sessioni correlate verranno eliminati definitivamente.",
+    current: "Conversazione corrente", menu: "Menu", theme: "Tema",
+    about: "Informazioni", lic_title: "Licenze e crediti", lic_thirdparty: "Componenti di terze parti", about_tagline: "Assistente AI locale, con voce e agente di coding.", about_donate: "Donazione",
+    scroll_bottom: "Torna in fondo", close: "Chiudi",
+    greet: "Come posso aiutarti?",
+    greet_sub: "Chat locale collegata al tuo modello. Output vocale disponibile.",
+    sug1_t: "Spiegami un concetto", sug1: "Spiega in modo semplice cos'è un LLM",
+    sug2_t: "Scrivi del codice", sug2: "Voglio che tu scriva del codice",
+    sug3_t: "Cerca sul web", sug3: "Voglio che tu cerchi qualcosa sul web",
+    sug4_t: "Analizza documento o foto", sug4: "Voglio che tu analizzi un documento o una foto che allegherò",
+    placeholder: "Scrivi un messaggio…", send: "Invia", stop: "Ferma generazione",
+
+    status_working: "Il modello sta lavorando…",
+    status_tool_q: "{tool}: '{hint}'",
+    status_tool_bare: "{tool}…",
+    status_compacted: "Contesto compattato: {from} → {to} token",
+    status_done: "Risposta completata.",
+    status_done_tools: "Risposta completata · {n} chiamate tool ({names})",
+    set_toolcards: "Dettagli tool",
+    toolcards_off: "Solo stato in basso",
+    toolcards_on: "Card nella chat",
+    console_toggle: "chiamate tool",
+    mic_title: "Modalità voce", mic_on_title: "Disattiva modalità voce", asr_listening: "in ascolto…",
+    set_asrdraft: "Dettatura: bozza in input quando disattivi il mic",
+    set_asrlang: "Lingua del riconoscimento vocale — una sola lingua consuma meno risorse; IT+EN raddoppia i pass",
+
+    console_title: "Chiamate tool (run corrente)",
+    console_close: "chiudi",
+    console_args: "argomenti",
+    console_result: "risultato",
+    set_model: "Modello", model_refresh: "Aggiorna l'elenco dei modelli dal backend", model_select: "Usa questo modello", model_in_use: "In uso: ", model_none: "Nessun modello dal backend", model_selected: "Modello attivo: ", model_working: "Applico la selezione…", set_voice: "Voce", set_engine: "Motore voce", engine_edge: "edge-tts — cloud (Microsoft)", engine_titl: "Teacher in the Loop — locale, 100% offline",
+    set_thinking: "Livello di pensiero", set_search: "Ricerca web",
+    voice_auto: "Auto · segue la lingua del testo",
+
+    st_reset_failed: "RESET NON RIUSCITO — RIPROVA",
+
+
+    assistant: "Assistente", copy: "Copia", copied: "Copiato!",
+    thinking: "🧠 pensiero…", tool: "🛠️ ", code: "codice",
+    err: "⚠️ ", warn_token: "⚠️ output interrotto dal limite di token del modello — invia \"continua\" per riprendere",
+    search: "🌐 ricerca: ", searching: "🌐 cerco: ",
+    mode_chat: "Chat", mode_pi: "Pi", sessions: "Sessioni", no_sessions: "Nessuna sessione in questo progetto. Scegli un progetto dal selettore qui sopra.",
+    pi_session: "Sessione Pi", load_failed: "Caricamento non riuscito",
+    set_shares: "Condivisioni file (out/)", shares_disabled: "Condivisioni disattivate (config share.enabled)",
+    no_shares: "Nessuna condivisione attiva", share_expires: "scade", share_copy: "copia",
+    shares_title: "Condivisioni", pi_project: "Progetto", pi_project_current: "Attuale", new_project: "+ Nuovo progetto…",  explorer_root: "Vai a…", explorer_title: "Nuovo progetto", explorer_up: "Cartella superiore", explorer_newname: "Nome della nuova cartella…", explorer_create: "Crea cartella", explorer_select: "Usa questa cartella", explorer_empty: "Cartella vuota",
+    mute: "Voce", attach: "Allega file", set_sync: "Testo e voce", sync_sync: "Sincronizzato — il testo appare mentre viene letto", sync_fast: "Veloce — il testo scorre subito",
+    export_chat: "Scarica chat in HTML", you: "Tu", exported_from: "Esportata da NEXUS",
+  },
+  en: {
+
+    new_chat: "New chat", new_session: "New session", settings: "Settings", conversations: "Conversations", delete: "Delete", no_conversations: "No saved conversations. Send a message to start one.", confirm_delete: "Delete this conversation?", confirm_delete_session: "Delete this session?", delete_project: "Delete project and folder", confirm_delete_project: "Delete the project {name} and its folder? Files and related sessions will be permanently removed.",
+    current: "Current conversation", menu: "Menu", theme: "Theme",
+    about: "About", lic_title: "License & Credits", lic_thirdparty: "Third-party components", about_tagline: "Local AI assistant with voice and a coding agent.", about_donate: "Donate",
+    scroll_bottom: "Scroll to bottom", close: "Close",
+    greet: "How can I help you?",
+    greet_sub: "Local chat connected to your model. Voice output available.",
+    sug1_t: "Explain a concept", sug1: "Explain what an LLM is in simple terms",
+    sug2_t: "Write some code", sug2: "I want you to write some code",
+    sug3_t: "Search the web", sug3: "I want you to search the web for something",
+    sug4_t: "Analyze a document or photo", sug4: "I want you to analyze a document or photo I'll attach",
+    placeholder: "Write a message…", send: "Send", stop: "Stop generating",
+
+    status_working: "The model is working…",
+    status_tool_q: "{tool}: '{hint}'",
+    status_tool_bare: "{tool}…",
+    status_compacted: "Context compacted: {from} → {to} tokens",
+    status_done: "Response complete.",
+    status_done_tools: "Response complete · {n} tool calls ({names})",
+    set_toolcards: "Tool details",
+    toolcards_off: "Status only in footer",
+    toolcards_on: "Cards in chat",
+    console_toggle: "tool calls",
+    mic_title: "Voice mode", mic_on_title: "Turn voice mode off", asr_listening: "listening…",
+    set_asrdraft: "Dictation: draft in input when the mic is turned off",
+    set_asrlang: "Voice recognition language — one language costs less resources; IT+EN doubles the passes",
+
+    console_title: "Tool calls (current run)",
+    console_close: "close",
+    console_args: "arguments",
+    console_result: "result",
+    set_model: "Model", model_refresh: "Refresh the model list from the backend", model_select: "Use this model", model_in_use: "In use: ", model_none: "No models from the backend", model_selected: "Active model: ", model_working: "Applying selection…", set_voice: "Voice", set_engine: "Voice engine", engine_edge: "edge-tts — cloud (Microsoft)", engine_titl: "Teacher in the Loop — local, 100% offline",
+    set_thinking: "Thinking level", set_search: "Web search",
+    voice_auto: "Auto · follows text language",
+
+    st_reset_failed: "RESET FAILED — TAP AGAIN",
+
+
+    assistant: "Assistant", copy: "Copy", copied: "Copied!",
+    thinking: "🧠 thinking…", tool: "🛠️ ", code: "code",
+    err: "⚠️ ", warn_token: "⚠️ output stopped at the model token limit — send \"continue\" to resume",
+    search: "🌐 search: ", searching: "🌐 searching: ",
+    mode_chat: "Chat", mode_pi: "Pi", sessions: "Sessions", no_sessions: "No sessions in this project. Pick a project from the selector above.",
+    pi_session: "Pi session", load_failed: "Load failed",
+    set_shares: "File shares (out/)", shares_disabled: "Shares disabled (config share.enabled)",
+    no_shares: "No active shares", share_expires: "expires", share_copy: "copy",
+    shares_title: "Shares", pi_project: "Project", pi_project_current: "Current", new_project: "+ New project…",  explorer_root: "Go to…", explorer_title: "New project", explorer_up: "Parent folder", explorer_newname: "New folder name…", explorer_create: "Create folder", explorer_select: "Use this folder", explorer_empty: "Empty folder",
+    mute: "Voice", attach: "Attach file", set_sync: "Text & voice", sync_sync: "Synced — text appears as it is spoken", sync_fast: "Fast — text streams immediately",
+    export_chat: "Download chat as HTML", you: "You", exported_from: "Exported from NEXUS",
+  }
+};
+let lang = "it";
+function t(key){ const L = TRANSLATIONS[lang] || TRANSLATIONS.en; return (L && L[key]) || TRANSLATIONS.en[key] || key; }
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll("#lang-toggle button").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
+  document.querySelectorAll("#seg-lang button").forEach((b) => b.classList.toggle("active", b.dataset.lang === lang));
+  updateNewButtonLabel();
+  renderNote();
+  renderVoiceOptions();
+}
+
+/* ---------- composer note: live status ticker ----------
+   Idle it is hidden (no privacy note); while a run is in flight it mirrors
+   what the system is actually doing (working, using a tool, compacted, done). */
+let noteState = { key: "note", params: null, timer: null };
+function renderNote(){
+  const el = $("composer-note");
+  if (!el) return;
+  if (noteState.key === "note") { el.textContent = ""; return; }
+  let txt = t(noteState.key);
+  if (noteState.params) for (const k in noteState.params) txt = txt.replace("{" + k + "}", noteState.params[k]);
+  // tool trace: flat inline icon chosen by tool function (same style as the
+  // rest of the GUI), not an emoji; unknown tools get the generic wrench
+  if (noteState.key === "status_tool_q" || noteState.key === "status_tool_bare") {
+    const tool = (noteState.params && noteState.params.tool) || "";
+    const ico = { web_search: ICONS.search, grep: ICONS.search, read: ICONS.fileText,
+      write: ICONS.edit, edit: ICONS.edit, ls: ICONS.folder, bash: ICONS.terminal }[tool] || ICONS.wrench;
+    el.innerHTML = ico + " " + escapeHtml(txt);
+  } else el.textContent = txt;
+}
+function noteSet(key, params, revertMs){
+  if (noteState.timer) { clearTimeout(noteState.timer); noteState.timer = null; }
+  noteState = { key, params: params || null, timer: revertMs ? setTimeout(noteIdle, revertMs) : null };
+  renderNote();
+}
+function noteIdle(){ noteSet("note", null, 0); }
+
+
+/* ---------- voice mode (tinyasr): mic toggle, duplex turns, caption in the input area ----------
+   The mic icon next to send is a MODE switch: on → duplex listening with automatic
+   turn-closing (eou p>0.5 → send via the normal pipeline), caption lives inside the input
+   area; the mic pauses while the assistant speaks (ttsActive). Off → textarea returns. */
+let asrOn = false, asrDraftMode = false;
+let asrPollActive = false, asrPollAfter = 0;
+let asrCommitted = [], asrOpen = [], asrTail = [], asrPending = null;
+let asrCloseArmed = false, asrCloseTimer = null;
+let asrSilenceMs = 0;
+let asrLangMode = "it";
+let asrStashed = null;
+let asrStream = null, asrCtx = null, asrSrc = null, asrNode = null;
+let asrAcc = [], asrPostQueue = Promise.resolve();
+const ASR_CHUNK = 3200; // 200 ms @ 16 kHz
+
+function asrWords(ws){ return (ws || []).map((w) => w.text).join(" "); }
+function asrRenderCaption(){
+  const cap = $("asr-caption");
+  $("asr-committed").textContent = asrCommitted.length ? asrCommitted.join(" ") + " " : "";
+  const live = asrWords(asrOpen) + (asrTail.length ? " " + asrWords(asrTail) : "");
+  $("asr-partial").textContent = (asrCommitted.length || live) ? live : t("asr_listening");
+  cap.scrollTop = cap.scrollHeight;
+}
+function asrStartPolling(){
+  if (asrPollActive) return;
+  asrPollActive = true;
+  const tick = async () => {
+    if (!asrPollActive) return;
+    try {
+      const r = await fetch("/asr/poll?after=" + asrPollAfter + "&_t=" + Date.now());
+      const j = await r.json();
+      for (const e of j.events) { asrPollAfter = e.n; asrHandle(JSON.parse(e.line)); }
+    } catch {}
+    if (asrPollActive) setTimeout(tick, 250);
+  };
+  tick();
+}
+function asrHandle(ev){
+  if (Array.isArray(ev)) return ev.forEach(asrHandle);
+  asrEvents++;
+  if (asrEvents === 1) { clearTimeout(asrNetWatch); console.log("[asr] first server event:", ev.type); }
+  if (ev.type === "partial") {
+    // the speaker continues after a pause: keep the turn open, disarm the close
+    if (asrCloseArmed) { clearTimeout(asrCloseTimer); asrCloseArmed = false; }
+    asrOpen = ev.open || []; asrTail = ev.tail || []; asrRenderCaption();
+  }
+  else if (ev.type === "commit") { console.debug("[asr] commit words:", (ev.words || []).length); for (const w of ev.words || []) asrCommitted.push(w.text); asrRenderCaption(); if (asrCloseArmed) asrFireClose(); }
+  else if (ev.type === "eou") { console.log("[asr] eou p=", ev.p); if (ev.p > 0.5) asrArmClose(); }
+  else if (ev.type === "language") { console.log("[asr] language switch:", ev.lang); }
+  else if (ev.type === "error") { console.error("[asr] worker:", ev.msg); $("asr-partial").textContent = "errore ASR: " + ev.msg; }
+}
+// The library emits eou BEFORE the commit that finalizes the turn's words, so the
+// close is armed on eou and fired by the matching commit (or a 700ms safety net).
+function asrArmClose(){
+  if (asrCloseArmed) return;
+  asrCloseArmed = true;
+  asrCloseTimer = setTimeout(asrFireClose, 700);
+}
+function asrFireClose(){
+  clearTimeout(asrCloseTimer);
+  const was = asrCloseArmed; asrCloseArmed = false;
+  if (!was) return;
+  const text = asrCommitted.join(" ").trim();
+  asrCommitted = []; asrOpen = []; asrTail = []; asrRenderCaption();
+  if (!text) return;
+  if (state.generating) { asrPending = text; return; } // flushed when the run ends
+  send(text);
+}
+function asrFlushPending(){
+  if (asrPending && asrOn) { const p = asrPending; asrPending = null; setTimeout(() => send(p), 0); }
+  else asrPending = null;
+}
+function asrResample(x, from, to){
+  const n = Math.floor(x.length * to / from);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const tt = i * from / to, i0 = Math.floor(tt), f = tt - i0;
+    const a = x[i0] ?? 0, b = x[i0 + 1] ?? a;
+    out[i] = a + (b - a) * f;
+  }
+  return out;
+}
+let asrFrames = 0, asrWatch = null;
+let asrChunks = 0, asrEvents = 0, asrNetWatch = null;
+function asrOnAudio(f32, rate){
+  if (!asrOn) return;
+  asrFrames++;
+  if (asrFrames === 1) { clearTimeout(asrWatch); console.log("[asr] first mic frame, rate:", rate); }
+  if (ttsActive > 0) return; // assistant speaking: half-duplex window, drop the frame
+  // client-side silence fallback: the end-of-turn head is not always confident on
+  // real voices, so 3 s of silence with final words also closes the turn
+  let sum = 0;
+  for (let i = 0; i < f32.length; i++) sum += f32[i] * f32[i];
+  if (Math.sqrt(sum / f32.length) < 0.01) {
+    asrSilenceMs += 200; // every posted chunk is 200 ms
+    if (asrSilenceMs >= 3000 && asrCommitted.length) asrArmClose();
+  } else asrSilenceMs = 0;
+  if (rate !== 16000) f32 = asrResample(f32, rate, 16000);
+  for (let i = 0; i < f32.length; i++) asrAcc.push(f32[i]);
+  while (asrAcc.length >= ASR_CHUNK) {
+    const chunk = new Float32Array(asrAcc.splice(0, ASR_CHUNK));
+    asrPostQueue = asrPostQueue.then(() => fetch("/asr/chunk", { method: "POST", body: chunk.buffer })).catch(() => {});
+    asrChunks++;
+    if (asrChunks === 1) {
+      console.log("[asr] first chunk posted");
+      asrNetWatch = setTimeout(() => {
+        if (asrOn && asrEvents === 0) $("asr-partial").textContent = "audio inviato ma nessuna risposta dal server (rete/proxy?) [v3-poll]";
+      }, 5000);
+    }
+  }
+}
+async function asrStartMic(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("ambiente non sicuro: serve HTTPS o localhost per il microfono");
+  asrStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  asrCtx = new AudioContext({ sampleRate: 16000 });
+  asrSrc = asrCtx.createMediaStreamSource(asrStream);
+  const code = 'class P extends AudioWorkletProcessor{process(i){const c=i[0][0];if(c&&c.length){this.port.postMessage(c.slice());}return true;}};registerProcessor("p",P);';
+  await asrCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+  asrNode = new AudioWorkletNode(asrCtx, "p");
+  asrSrc.connect(asrNode);
+  asrNode.port.onmessage = (e) => asrOnAudio(e.data, asrCtx.sampleRate);
+  await asrCtx.resume();
+  // watchdog: if the worklet never delivers a frame, say so in the caption
+  asrWatch = setTimeout(() => {
+    if (asrOn && asrFrames === 0) {
+      $("asr-partial").textContent = "nessun audio dal microfono: controlla i permessi di questo browser per la pagina";
+      console.warn("[asr] no mic frames after 4s");
+    }
+  }, 4000);
+}
+async function asrStopMic(){
+  if (asrNode) { asrNode.port.onmessage = null; asrNode.disconnect(); asrNode = null; }
+  if (asrSrc) { asrSrc.disconnect(); asrSrc = null; }
+  if (asrStream) { asrStream.getTracks().forEach((tk) => tk.stop()); asrStream = null; }
+  if (asrCtx) { await asrCtx.close().catch(() => {}); asrCtx = null; }
+}
+async function asrToggleOn(){
+  asrOn = true;
+  $("btn-mic").classList.add("on"); $("btn-mic").title = t("mic_on_title");
+  asrStashed = inputEl.value; inputEl.value = "";
+  inputEl.disabled = true;
+  inputEl.style.display = "none"; $("asr-caption").hidden = false;
+  asrCommitted = []; asrOpen = []; asrTail = []; asrPending = null; asrRenderCaption();
+  asrSilenceMs = 0; asrFrames = 0; asrChunks = 0; asrEvents = 0;
+  asrPollAfter = 0;
+  try { await fetch("/asr/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lang: asrLangMode }) }); } catch {}
+  asrStartPolling();
+  try {
+    await asrStartMic();
+  } catch (e) {
+    console.error("[asr] mic start failed:", e);
+    await asrStopMic();
+    asrOn = false;
+    $("btn-mic").classList.remove("on");
+    $("btn-mic").title = t("mic_title");
+    inputEl.disabled = false;
+    inputEl.style.display = "none"; $("asr-caption").hidden = false;
+    $("asr-partial").textContent = "microfono non avviato: " + e.message;
+    setTimeout(() => {
+      inputEl.style.display = ""; $("asr-caption").hidden = true;
+      if (asrStashed) { inputEl.value = asrStashed; asrStashed = null; }
+    }, 4000);
+  }
+}
+async function asrToggleOff(){
+  asrOn = false;
+  asrPollActive = false;
+  clearTimeout(asrCloseTimer); asrCloseArmed = false;
+  $("btn-mic").classList.remove("on"); $("btn-mic").title = t("mic_title");
+  await asrStopMic();
+  asrPostQueue = asrPostQueue.then(() => fetch("/asr/finish", { method: "POST" })).catch(() => {});
+  const draft = (asrCommitted.join(" ") + " " + asrWords(asrOpen) + " " + asrWords(asrTail)).trim();
+  asrCommitted = []; asrOpen = []; asrTail = []; asrPending = null;
+  inputEl.style.display = ""; $("asr-caption").hidden = true;
+  inputEl.disabled = false;
+  if (asrDraftMode && draft) {
+    inputEl.value = draft;
+    inputEl.style.height = "auto"; inputEl.style.height = Math.min(inputEl.scrollHeight, 200) + "px";
+  } else if (asrStashed) {
+    inputEl.value = asrStashed;
+  }
+  asrStashed = null;
+}
+
+/* ---------- 2) icons ---------- */
+const ICONS = {
+  download: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  send: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.7 21.6l19-8.6c.9-.4.9-1.6 0-2l-19-8.6c-.7-.3-1.5.2-1.5 1v6.3c0 .5.4 1 .9 1.1L11 12 2.1 13.2c-.5.1-.9.6-.9 1.1v6.3c0 .8.8 1.3 1.5 1z"/></svg>',
+  stop: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>',
+  sparkle: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2z"/><path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z" opacity=".7"/></svg>',
+  user: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  search: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  wrench: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+  fileText: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  edit: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+  terminal: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+  folder: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  refresh: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
+  sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8"/></svg>',
+  moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+  chat: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  speakerOn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.28"/></svg>',
+  speakerOff: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+};
+
+/* ---------- 3) state & settings ---------- */
+const LS = { lang: "nexuspro.lang", theme: "nexuspro.theme", voice: "nexuspro.voice", engine: "nexuspro.engine", thinking: "nexuspro.thinking", search: "nexuspro.search", mute: "nexuspro.mute", sync: "nexuspro.sync", toolcards: "nexuspro.toolcards", asrdraft: "nexuspro.asrdraft", asrlang: "nexuspro.asrlang", sidebar: "nexuspro.sidebar", chats: "nexuspro.chats" };
+const saveLS = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const loadLS = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+const state = { generating: false, nearBottom: true, model: "", title: null, mode: "chat", currentChatId: null };
+let searchOn = true, muted = false, syncMode = false, toolCardsMode = false;
+
+// short human-readable hint of what a tool call is doing (for the footer trace)
+function toolArgHint(args) {
+  if (args && typeof args === "object") {
+    for (const k of ["query", "path", "file_path", "command", "url", "pattern"]) {
+      if (typeof args[k] === "string" && args[k].trim()) return args[k].trim();
+    }
+  }
+  return "";
+}
+
+/* ---------- tool console: collapsible per-run log of tool calls ----------
+   Fed by the same SSE tool events as the (opt-in) cards; FIFO pairing of
+   start/end is the same pattern the cards use. Cleared on every new run. */
+let tcFifo = [];
+function tcReset() {
+  tcFifo = [];
+  $("tc-list").innerHTML = "";
+  $("tc-count").textContent = "0";
+  $("toolconsole").hidden = true;
+  $("tc-bar").hidden = true;
+}
+function tcEntry(num, name) {
+  $("tc-bar").hidden = false;
+  $("tc-count").textContent = String(num);
+  const e = document.createElement("div"); e.className = "tc-entry";
+  const sum = document.createElement("div"); sum.className = "tc-sum";
+  const st = document.createElement("span"); st.className = "tc-st"; st.innerHTML = ICONS.refresh;
+  const nm = document.createElement("span"); nm.className = "tc-name"; nm.textContent = "#" + num + " " + (name || "?");
+  const hint = document.createElement("span"); hint.className = "tc-hint";
+  const body = document.createElement("div"); body.className = "tc-body";
+  sum.append(st, nm, hint);
+  sum.onclick = () => e.classList.toggle("open");
+  e.append(sum, body);
+  $("tc-list").appendChild(e);
+  e.scrollIntoView({ block: "nearest" });
+  const ref = { st, hint, body };
+  tcFifo.push(ref);
+  return ref;
+}
+function tcSection(ref, label, text) {
+  const d = document.createElement("div"); d.style.marginBottom = "6px";
+  const l = document.createElement("div"); l.style.fontWeight = "700"; l.textContent = label;
+  const p = document.createElement("div"); p.textContent = text;
+  d.append(l, p); ref.body.appendChild(d);
+}
+
+const $ = (id) => document.getElementById(id);
+const messagesEl = $("messages"), inputEl = $("input"), sendBtn = $("btn-send");
+
+// scrollbar width, measured once: the composer reserves the same gutter the
+// chat area always reserves (scrollbar-gutter:stable), so the two centered
+// columns stay aligned whether or not the chat has a scrollbar
+(() => {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:absolute;top:-9999px;width:100px;height:100px;overflow:scroll;";
+  document.body.appendChild(probe);
+  const sbw = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  document.documentElement.style.setProperty("--sbw", (sbw > 0 ? sbw : 0) + "px");
+})();
+
+/* ---------- 4) markdown (marked -> DOMPurify -> codebox) ---------- */
+// links open in a new tab: artifact links (/out/...) must not navigate the chat away
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener"); }
+});
+// math: KaTeX (vendored) via marked extensions — $...$ inline, $$...$$ display.
+// output "html" (no MathML): keeps the DOM clean for TTS/copy and for DOMPurify.
+function katexRender(text, display){
+  if (typeof katex === "undefined") return text; // lib failed to load: show raw
+  try { return katex.renderToString(text, { displayMode: !!display, throwOnError: false, output: "html" }); }
+  catch { return text; }
+}
+marked.use({
+  extensions: [
+    {
+      name: "katexBlock", level: "block",
+      start(src){ const i = src.indexOf("$$"); return i === -1 ? undefined : i; },
+      tokenizer(src){
+        const m = /^\$\$([\s\S]+?)\$\$(?:\s*\n|$)/.exec(src);
+        if (m) return { type: "katexBlock", raw: m[0], text: m[1].trim() };
+      },
+      renderer(token){ return katexRender(token.text, true); },
+    },
+    {
+      name: "katexInline", level: "inline",
+      start(src){ const i = src.indexOf("$"); return i === -1 ? undefined : i; },
+      tokenizer(src){
+        const m = /^\$(?!\s)((?:\\.|[^$])+?(?<![\s\\]))\$(?!\d)/.exec(src);
+        if (m) return { type: "katexInline", raw: m[0], text: m[1] };
+      },
+      renderer(token){ return katexRender(token.text, false); },
+    },
+  ],
+});
+// make the fence stream render-safe: even fences, closed tail
+function mdNormalize(text){
+  text = text.replace(/(^|[^\n])```([^\n`]*)\n/g, "$1\n```$2\n");
+  if (((text.match(/^```/gm) || []).length) % 2 === 1) text += "\n```";
+  return text;
+}
+function renderMd(el, text){
+  text = mdNormalize(text);
+  el.innerHTML = DOMPurify.sanitize(marked.parse(text), { ADD_ATTR: ["class", "aria-hidden"] });
+  el.querySelectorAll("pre").forEach((pre) => {
+    if (pre.parentElement && pre.parentElement.classList.contains("codebox")) return;
+    const code = pre.querySelector("code");
+    const langName = (code && ((code.className.match(/language-([\w+-]+)/) || [])[1])) || t("code");
+    const box = document.createElement("div"); box.className = "codebox";
+    const head = document.createElement("div"); head.className = "codebox-head";
+    const lab = document.createElement("span"); lab.className = "codebox-lang"; lab.textContent = langName;
+    const btn = document.createElement("button"); btn.className = "codebox-copy"; btn.textContent = t("copy");
+    btn.onclick = () => navigator.clipboard.writeText(pre.innerText).then(() => { btn.textContent = t("copied"); setTimeout(() => (btn.textContent = t("copy")), 1200); });
+    head.appendChild(lab); head.appendChild(btn);
+    pre.parentNode.insertBefore(box, pre); box.appendChild(head); box.appendChild(pre);
+  });
+  decorateShareLinks(el);
+}
+
+/* ---------- 5) TTS: sequential playback of spoken chunks ---------- */
+const actx = new (window.AudioContext || window.webkitAudioContext)();
+let ttsQueue = Promise.resolve(), ttsNextTime = 0, ttsGen = 0;
+const activeSrcs = new Set();
+let ttsActive = 0; // voice-output activity: the mic pauses while the assistant speaks (half-duplex)
+// voice vumeter: tap the TTS output with an analyser; the bars dance with the voice level
+const ttsAnalyser = actx.createAnalyser();
+ttsAnalyser.fftSize = 1024;
+ttsAnalyser.connect(actx.destination);
+let vmRaf = 0, vmEl = null, vmTime = null;
+function vmStart(el){ vmEl = el || null; if (!vmTime) vmTime = new Uint8Array(ttsAnalyser.fftSize); if (!vmRaf) vmRaf = requestAnimationFrame(vmTick); }
+function vmStop(){ if (vmRaf){ cancelAnimationFrame(vmRaf); vmRaf = 0; } vmEl = null; }
+function vmTick(){
+  vmRaf = requestAnimationFrame(vmTick);
+  if (!vmEl || !vmEl.isConnected){ vmStop(); return; }
+  ttsAnalyser.getByteTimeDomainData(vmTime);
+  let sum = 0; for (let i = 0; i < vmTime.length; i++){ const v = (vmTime[i] - 128) / 128; sum += v * v; }
+  const lvl = Math.min(1, Math.sqrt(sum / vmTime.length) * 7);
+  const t = performance.now() / 1000, bars = vmEl.children;
+  for (let i = 0; i < bars.length; i++){
+    const osc = 0.5 + 0.5 * Math.sin(t * 6.5 + i * 0.9);
+    bars[i].style.transform = "scaleY(" + (0.2 + lvl * 0.8 * (0.4 + 0.6 * osc)).toFixed(3) + ")";
+  }
+}
+document.addEventListener("click", () => actx.resume(), { once: false });
+function ttsEnqueue(url){
+  const gen = ttsGen;
+  ttsQueue = ttsQueue.then(async () => {
+    if (gen !== ttsGen) return;
+    try {
+      const ab = await (await fetch(url)).arrayBuffer();
+      if (ab.byteLength < 400 || gen !== ttsGen) return;
+      const buf = await actx.decodeAudioData(ab);
+      if (gen !== ttsGen) return;
+      await new Promise((resolve) => {
+        const src = actx.createBufferSource();
+        src.buffer = buf; src.connect(ttsAnalyser);
+        activeSrcs.add(src); ttsActive++;
+        src.onended = () => { activeSrcs.delete(src); ttsActive--; resolve(); };
+        const at = Math.max(ttsNextTime, actx.currentTime + 0.02);
+        ttsNextTime = at + buf.duration;
+        src.start(at);
+      });
+    } catch (e) { /* skip this chunk */ }
+  });
+  return ttsQueue;
+}
+function ttsStop(){
+  ttsGen++;
+  for (const s of activeSrcs) { try { s.stop(); } catch {} }
+  activeSrcs.clear();
+  ttsQueue = Promise.resolve(); ttsNextTime = 0;
+}
+
+/* --- sync TTS scheduler: reveal each chunk's text at the moment its voice starts.
+       Ported from the classic gapless Web-Audio player (playHead/lastEnded timeline,
+       live code block as a stable node). Only used when sync mode + not muted. --- */
+function makeSyncRun(turn, scroll){
+  // single append-only buffer of the verbatim delta stream + a reveal cursor:
+  // one source of truth means spoken text and code can never merge or reorder
+  let rawBuf = "", segStart = 0, revealPos = 0, lastView = "";
+  let chain = Promise.resolve();
+  let playHead = 0, lastEnded = 0, stopped = false;
+  const buffers = new Map(), srcs = new Set();
+  let activeSources = 0;
+  function getBuffer(url){
+    if (!buffers.has(url)) {
+      buffers.set(url, fetch(url).then((r) => r.arrayBuffer()).then((ab) => {
+        if (ab.byteLength < 1000) throw new Error("audio too short");
+        return actx.decodeAudioData(ab);
+      }).catch((e) => { buffers.delete(url); throw e; }));
+    }
+    return buffers.get(url);
+  }
+  function renderSeg(){
+    const view = rawBuf.slice(segStart, revealPos);
+    if (view !== lastView){ lastView = view; renderMd(turn.textEl(), view); }
+    scroll();
+  }
+  function revealTo(pos){ if (pos > revealPos){ revealPos = pos; renderSeg(); } }
+  // send() feeds every verbatim delta here (spoken or not): the reveal cursor
+  // then walks this one buffer, so order and newlines are exact by construction
+  function rawDelta(t){ rawBuf += t; }
+  // reveal a spoken chunk at its authoritative span: the server splitter tags
+  // every chunk with its exact [from, to) offsets in the raw stream, so there
+  // is no search and a miss is structurally impossible
+  function revealChunk(c){
+    if (typeof c.from === "number" && typeof c.to === "number") {
+      // cursor already past this chunk (e.g. a fence partial revealed ahead of
+      // the voice): the text is on screen already, nothing to do — skip quietly
+      if (c.to <= revealPos) return;
+      revealTo(c.to);
+      return;
+    }
+    // legacy fallback (server without offsets): forward search
+    const i = rawBuf.indexOf(c.text, revealPos);
+    // a miss must never dump the buffer ahead of the voice: finish() completes
+    // the text once the voice has caught up, so skipping is safe
+    if (i < 0) { console.warn("[sync] chunk not found in stream, reveal skipped:", c.text.slice(0, 60)); return; }
+    revealTo(i + c.text.length);
+  }
+  function scheduleChunk(c){
+    if (stopped) return Promise.resolve();
+    return getBuffer(c.url).then((buf) => new Promise((resolve) => {
+      const src = actx.createBufferSource();
+      src.buffer = buf; src.connect(ttsAnalyser);
+      srcs.add(src);
+      const startAt = Math.max(playHead, lastEnded + 0.01, actx.currentTime + 0.01);
+      playHead = startAt + buf.duration;
+      activeSources++; ttsActive++;
+      src.onended = () => { activeSources--; ttsActive--; srcs.delete(src); buffers.delete(c.url); lastEnded = actx.currentTime; resolve(); };
+      src.start(startAt);
+      const delayMs = Math.max(0, (startAt - actx.currentTime) * 1000);
+      setTimeout(() => { if (!stopped) { c.shown = true; revealChunk(c); } }, delayMs);
+    })).catch(() => { if (!stopped) { c.shown = true; revealChunk(c); } });
+  }
+  function handleChunk(c){
+    if (!c.url) { c.shown = true; if (!stopped) revealChunk(c); return; }
+    chain = chain.then(() => scheduleChunk(c));
+  }
+  // code fences are never voiced: a partial marks "the stream reached here",
+  // so code shows live instead of waiting for a sentence that never comes
+  function handlePartial(){
+    if (stopped) return;
+    revealTo(rawBuf.length);
+  }
+  // send() calls this right after inserting a tool box: the narration segment is
+  // complete, and the sentence that follows starts a fresh text segment.
+  // The boundary is queued on the audio chain, NOT run synchronously: the tool
+  // event reaches the client before the voice has finished the narration it
+  // interrupts (the server emits it sync, chunks travel async on ttsChain), so
+  // revealPos is still mid-narration. Resetting segStart there would open the
+  // next segment mid-sentence and collapse the rest of the turn. Queued on the
+  // chain it runs after the last pre-tool chunk ended and before the first
+  // post-tool chunk is scheduled — the only point where the cursor is exact.
+  function toolBoundary(){
+    chain = chain.then(() => {
+      if (stopped) return;
+      segStart = revealPos; lastView = "";
+      turn.closeText();
+    });
+  }
+  function stop(){
+    stopped = true;
+    for (const s of srcs) { try { s.stop(); } catch {} }
+    srcs.clear(); activeSources = 0; playHead = 0; lastEnded = 0;
+  }
+  async function finish(){
+    if (stopped) return;
+    if (actx.state !== "running") {
+      // suspended context (tab freeze / autoplay policy): dumping here would
+      // show the whole text before a single word is heard. Try to resume and
+      // give pending audio a grace; only dump if the context stays dead.
+      console.warn("[sync] finish: audio context not running");
+      try { await actx.resume(); } catch {}
+      await Promise.race([chain, new Promise((r) => setTimeout(r, 2000))]);
+      if (actx.state !== "running") { revealTo(rawBuf.length); return; }
+    }
+    await chain;
+    revealTo(rawBuf.length);
+  }
+  return { rawDelta, handleChunk, handlePartial, toolBoundary, finish, stop };
+}
+
+/* --- attachments: images (scaled to 1024px jpeg) + text documents (<=300KB) --- */
+const atts = [];
+const MAX_DOC_BYTES = 300 * 1024;
+const MAX_PDF_BYTES = 15 * 1024 * 1024;
+function attError(msg){
+  const inner = ensureInner();
+  const err = document.createElement("div"); err.className = "errline"; err.textContent = "\u26a0\ufe0f " + msg;
+  inner.appendChild(err);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  setTimeout(() => err.remove(), 9000);
+}
+function addAttach(file){
+  if (file.type.startsWith("image/")) {
+    const img = new Image();
+    const src = URL.createObjectURL(file);
+    img.onload = () => {
+      const MAX = 1024, s = Math.min(1, MAX / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(img.width * s));
+      cv.height = Math.max(1, Math.round(img.height * s));
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(src);
+      atts.push({ name: file.name, kind: "image", dataUrl: cv.toDataURL("image/jpeg", 0.85) });
+      renderAtts();
+    };
+    img.onerror = () => { URL.revokeObjectURL(src); attError("unreadable image: " + file.name); };
+    img.src = src;
+  } else if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    if (file.size > MAX_PDF_BYTES) { attError("pdf too large (max 15 MB): " + file.name); return; }
+    const rd = new FileReader();
+    rd.onload = () => { atts.push({ name: file.name, kind: "pdf", b64: String(rd.result).split(",")[1] }); renderAtts(); };
+    rd.onerror = () => attError("unreadable pdf: " + file.name);
+    rd.readAsDataURL(file);
+  } else {
+    if (file.size > MAX_DOC_BYTES) { attError("file too large (max 300 KB): " + file.name); return; }
+    const rd = new FileReader();
+    rd.onload = () => { atts.push({ name: file.name, kind: "doc", text: rd.result }); renderAtts(); };
+    rd.onerror = () => attError("unreadable file: " + file.name);
+    rd.readAsText(file);
+  }
+}
+function renderAtts(){
+  const strip = $("attstrip");
+  if (!strip) return;
+  strip.innerHTML = "";
+  atts.forEach((a, i) => {
+    const c = document.createElement("div"); c.className = "att-chip";
+    if (a.kind === "image") { const im = document.createElement("img"); im.src = a.dataUrl; c.appendChild(im); }
+    const nm = document.createElement("span"); nm.textContent = a.name; c.appendChild(nm);
+    const x = document.createElement("span"); x.className = "x"; x.textContent = "\u2715";
+    x.onclick = () => { atts.splice(i, 1); renderAtts(); };
+    c.appendChild(x);
+    strip.appendChild(c);
+  });
+}
+function addUserImages(images){
+  const inner = ensureInner();
+  const row = document.createElement("div"); row.className = "user-imgrow";
+  images.forEach((im) => {
+    const t = document.createElement("img");
+    t.src = "data:image/jpeg;base64," + im.data;
+    t.alt = im.name || "";
+    row.appendChild(t);
+  });
+  inner.appendChild(row);
+  if (state.nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+function addUserFiles(files){
+  const inner = ensureInner();
+  const row = document.createElement("div"); row.className = "user-filerow";
+  files.forEach((f) => {
+    const c = document.createElement("div"); c.className = "user-filechip"; c.title = f.name;
+    const ico = document.createElement("span"); ico.textContent = f.kind === "pdf" ? "\ud83d\udcd5" : "\ud83d\udcc4";
+    const n = document.createElement("span"); n.className = "n"; n.textContent = f.name;
+    c.appendChild(ico); c.appendChild(n);
+    row.appendChild(c);
+  });
+  inner.appendChild(row);
+  if (state.nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+/* ---------- 6) SSE + send/stop ---------- */
+async function consumeSSE(reader, onEvent){
+  const dec = new TextDecoder();
+  let buf = "", sseEvent = null;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line === "") { sseEvent = null; continue; }
+      if (line.startsWith("event:")) { sseEvent = line.slice(6).trim(); continue; }
+      if (!line.startsWith("data:")) continue;
+      let j; try { j = JSON.parse(line.slice(5).trim()); } catch { continue; }
+      onEvent(sseEvent, j);
+    }
+  }
+}
+
+function setBusy(b){
+  state.generating = b;
+  inputEl.disabled = b;
+  if (b) { sendBtn.classList.add("stop"); sendBtn.innerHTML = ICONS.stop; sendBtn.title = t("stop"); }
+  else { sendBtn.classList.remove("stop"); sendBtn.innerHTML = ICONS.send; sendBtn.title = t("send"); }
+}
+
+let stopAudio = null;
+function stopVoice(){ if (stopAudio) stopAudio(); else ttsStop(); }
+async function send(text){
+  const hasText = text.trim();
+  const images = atts.filter((a) => a.kind === "image").map((a) => ({ name: a.name, data: a.dataUrl.split(",")[1], mimeType: "image/jpeg" }));
+  const doc = atts.find((a) => a.kind === "doc");
+  const pdfAtt = atts.find((a) => a.kind === "pdf");
+  if (state.generating || (!hasText && !images.length && !doc && !pdfAtt)) return;
+  tcReset();
+  // chat conversation: ensure it exists (auto-title from the first message) and
+  // keep the server context isolated (a brand-new conversation gets a clean session)
+  if (state.mode === "chat") {
+    const isNew = !state.currentChatId;
+    ensureCurrentChat(hasText);
+    if (isNew) { try { await fetch("/new", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "chat", fresh: true }) }); } catch {} }
+    appendToChat("user", hasText || "(attachments)");
+    renderSidebar();
+  }
+  if (state.mode === "pi") {
+    // pi sessions are file-backed server-side: the .jsonl appears once the run
+    // starts recording the message, so refresh the session list a moment later
+    // and a brand-new session shows up in the sidebar (mirrors the chat refresh)
+    setTimeout(() => { if (state.mode === "pi") loadSessions(); }, 2000);
+  }
+  clearEmptyState();
+  addUserRow(hasText ? text : "\ud83d\udcce");
+  if (images.length) addUserImages(images);
+  const fileAtts = atts.filter((a) => a.kind === "doc" || a.kind === "pdf");
+  if (fileAtts.length) addUserFiles(fileAtts);
+  atts.length = 0; renderAtts();
+  const assistant = addAssistantRow();
+  const turn = makeTurn(assistant.stream, true);
+  let content = "";      // full assistant text (persistence + copy button)
+  let segText = "";      // text of the segment currently being streamed
+  let metaStats = null;
+  const scroll = () => { if (state.nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight; };
+  const syncRun = (syncMode && !muted) ? makeSyncRun(turn, scroll) : null;
+  let mdPending = false, mdRaf = null, thinkBox = null, thinkEl = null, thinkPend = "", thinkFlush = null, thinkFollow = true;
+  let sl = null, warnLine = null, toolTotal = 0; const toolTally = {};
+  const openTools = [];  // FIFO of in-flight tool boxes (start order = end order)
+  scroll();
+
+  setBusy(true);
+  noteSet("status_working");
+  stopAudio = () => { if (syncRun) syncRun.stop(); ttsStop(); };
+  try {
+    const r = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: hasText ? text : "", images, doc: doc ? { name: doc.name, text: doc.text } : null, pdf: pdfAtt ? { name: pdfAtt.name, data: pdfAtt.b64 } : null }) });
+    if (!r.ok || !r.body) throw new Error("status " + r.status);
+    await consumeSSE(r.body.getReader(), (sseEvent, j) => {
+      if (sseEvent === "delta" && j.text) {
+        content += j.text;
+        if (syncRun) {
+          syncRun.rawDelta(j.text);
+        } else {
+          segText += j.text;
+          if (!mdPending) {
+            mdPending = true;
+            mdRaf = requestAnimationFrame(() => {
+              mdPending = false; mdRaf = null;
+              renderMd(turn.textEl(), segText);
+              scroll();
+            });
+          }
+        }
+        scroll();
+      } else if (sseEvent === "chunk") {
+        if (syncRun) syncRun.handleChunk(j);
+        else if (j.url && !muted) ttsEnqueue(j.url);
+      } else if (sseEvent === "partial" && j.text) {
+        if (syncRun) syncRun.handlePartial();
+      } else if (sseEvent === "thinking" && j.text) {
+        if (!thinkBox) {
+          thinkBox = document.createElement("details");
+          thinkBox.className = "chat-think";
+          const sum = document.createElement("summary"); sum.textContent = t("thinking");
+          thinkEl = document.createElement("pre");
+          thinkBox.appendChild(sum); thinkBox.appendChild(thinkEl);
+          assistant.row.parentNode.insertBefore(thinkBox, assistant.row);
+          thinkBox.addEventListener("toggle", () => { if (thinkBox.open) { thinkEl.scrollTop = thinkEl.scrollHeight; thinkFollow = true; } scroll(); });
+          // Pause thinking-follow synchronously on user intent (same pattern as
+          // the chat autoscroll): scroll events can lag the gesture, and a
+          // thinking flush landing in between would snap the view back to the
+          // bottom. Re-engage only when returning to the bottom moving down
+          // (hysteresis: a small upward nudge stays paused).
+          let thinkLastST = 0;
+          thinkEl.addEventListener("wheel", (e) => { if (e.deltaY < 0 && thinkFollow) thinkFollow = false; }, { passive: true });
+          let thinkTouchY = null;
+          thinkEl.addEventListener("touchstart", (e) => { thinkTouchY = e.touches[0].clientY; }, { passive: true });
+          thinkEl.addEventListener("touchmove", (e) => {
+            const y = e.touches[0].clientY;
+            if (thinkTouchY !== null && y - thinkTouchY > 4 && thinkFollow) thinkFollow = false; // finger down = reading earlier thinking
+            thinkTouchY = y;
+          }, { passive: true });
+          thinkEl.addEventListener("scroll", () => {
+            const st = thinkEl.scrollTop;
+            const down = st > thinkLastST;
+            thinkLastST = st;
+            thinkFollow = thinkEl.scrollHeight - st - thinkEl.clientHeight < 40 && down;
+          });
+        }
+        thinkPend += j.text;
+        if (!thinkFlush) {
+          // rAF throttle (same as the main text): flush every frame instead of a
+          // 150ms timer, so thinking streams character-by-character too
+          thinkFlush = requestAnimationFrame(() => {
+            thinkFlush = null;
+            thinkEl.textContent += thinkPend; thinkPend = "";
+            if (thinkBox.open && thinkFollow) thinkEl.scrollTop = thinkEl.scrollHeight;
+            scroll();
+          });
+        }
+        scroll();
+      } else if (sseEvent === "warn") {
+        if (!warnLine) { warnLine = document.createElement("div"); warnLine.className = "warnline"; warnLine.textContent = t("warn_token"); assistant.row.parentNode.insertBefore(warnLine, assistant.row.nextSibling); scroll(); }
+      } else if (sseEvent === "search") {
+        if (toolCardsMode) {
+          if (!sl) { sl = document.createElement("div"); sl.className = "searchline"; assistant.row.parentNode.insertBefore(sl, assistant.row); }
+          sl.textContent = j.done ? t("search") + j.query + "  ✓" : t("searching") + j.query + "…";
+          if (j.done && j.urls && j.urls.length) {
+            sl.innerHTML = "🌐 " + j.urls.map((u) => '<a href="' + u + '" target="_blank" rel="noopener">' + u.replace(/^https?:\/\//, "").slice(0, 40) + "</a>").join("");
+          }
+          scroll();
+        }
+      } else if (sseEvent === "tool") {
+        if (j.phase === "start") {
+          // footer trace: concrete, adaptive length (CSS clips to one line per device)
+          const hint = toolArgHint(j.args);
+          const wide = window.matchMedia("(min-width: 900px)").matches;
+          const cap = wide ? 100 : 14;
+          const cut = hint.length > cap ? hint.slice(0, cap) + "…" : hint;
+          noteSet(cut ? "status_tool_q" : "status_tool_bare", { tool: j.name || "?", hint: cut });
+          toolTotal++; toolTally[j.name] = (toolTally[j.name] || 0) + 1;
+          const argsFull = typeof j.args === "string" ? j.args : JSON.stringify(j.args || {}, null, 2);
+          const ref = tcEntry(toolTotal, j.name);
+          if (cut) ref.hint.textContent = "— " + cut;
+          tcSection(ref, t("console_args"), argsFull.slice(0, 1500));
+          // finish the segment this tool interrupts before opening a fresh one:
+          // paint any throttled render still pending, then the next narration
+          // starts a new text segment (keeps narration + tools interleaved)
+          if (!syncRun && mdPending) {
+            if (mdRaf !== null) { cancelAnimationFrame(mdRaf); mdRaf = null; }
+            mdPending = false;
+            if (segText) renderMd(turn.textEl(), segText);
+          }
+      segText = "";
+      if (toolCardsMode) {
+        const box = turn.toolBox(j.name, !!syncRun);
+        openTools.push(box);
+        box.pre.textContent = argsFull.slice(0, 1500);
+      } else if (!syncRun) {
+        // no tool card to open (cards off) and no audio chain to defer to:
+        // close the interrupted segment here, or the next narration would
+        // render into the same div and overwrite it
+        turn.closeText();
+      }
+      if (syncRun) syncRun.toolBoundary();
+        } else {
+          // sticky trace: the footer keeps the last tool line until the next call
+          // or the run-end tally replaces it — no more instant flash
+          let txt = "";
+          const r2 = j.result;
+          if (r2 && Array.isArray(r2.content)) txt = r2.content.map((c) => (c && c.text !== undefined ? String(c.text) : (c && c.type === "image" ? "[image]" : ""))).join("\n");
+          else if (typeof r2 === "string") txt = r2;
+          else if (r2 && typeof r2 === "object") txt = JSON.stringify(r2, null, 2);
+          txt = txt || "(ok)";
+          if (toolCardsMode) {
+            const box = openTools.shift();
+            if (box) {
+              box.sum.textContent = t("tool") + (j.name || "tool") + (j.isError ? " ✗" : " ✓");
+              box.pre.textContent = txt.slice(0, 4000);
+            }
+          }
+          const ref = tcFifo.shift();
+          if (ref) { ref.st.textContent = j.isError ? "✗" : "✓"; tcSection(ref, t("console_result"), txt.slice(0, 4000)); }
+        }
+        scroll();
+      } else if (sseEvent === "status" && j.phase === "compacted") {
+        const fk = (n) => n == null ? "—" : n < 1000 ? String(n) : Math.round(n / 1000) + "k";
+        noteSet("status_compacted", { from: fk(j.from), to: fk(j.to) }, 6000);
+      } else if (sseEvent === "meta") {
+        // save stats only; the meta row is drawn when the run is fully complete
+        // (in sync mode the voice is still speaking / text still revealing here)
+        const secs = ((j.ms || 0) / 1000).toFixed(1);
+        const rate = j.tokps ? " · " + (j.tokps >= 100 ? Math.round(j.tokps) : j.tokps.toFixed(1)) + " tok/s" : "";
+        // per-turn context-window usage: "ctx <used>/<total> (<pct>%)".
+        // Token formatting mirrors the Pi console's formatTokens() (base-1000, graduated precision)
+        // so counts match what `pi` itself shows (e.g. 262144 -> "262k", not "256k").
+        const fmtK = (n) => n == null ? "—" : n < 1000 ? String(n) : n < 10000 ? (n / 1000).toFixed(1) + "k" : n < 1000000 ? Math.round(n / 1000) + "k" : n < 10000000 ? (n / 1000000).toFixed(1) + "M" : Math.round(n / 1000000) + "M";
+        let ctx = "";
+        if (j.ctx && j.ctx.contextWindow > 0) {
+          ctx = " · ctx " + fmtK(j.ctx.tokens) + "/" + fmtK(j.ctx.contextWindow) + (j.ctx.percent != null ? " (" + Math.round(j.ctx.percent) + "%)" : "");
+        }
+        metaStats = secs + " s" + rate + (j.tokens ? " · " + j.tokens + " tok" : "") + ctx;
+      } else if (sseEvent === "error") {
+        const err = document.createElement("div"); err.className = "errline"; err.textContent = t("err") + (j.message || "");
+        assistant.row.parentNode.insertBefore(err, assistant.row.nextSibling);
+        turn.stream.querySelectorAll(".msg-content").forEach((n) => { n.innerHTML = ""; });
+        scroll();
+      }
+    });
+    if (syncRun) await syncRun.finish();
+    if (!syncRun && segText) renderMd(turn.textEl(), segText); // final paint of the last segment
+    if (state.mode === "chat" && content) appendToChat("assistant", content);
+    // meta row (stats + copy): in sync mode finish() above already waited for the
+    // voice, so the text is complete here; in fast mode the text has streamed fully
+    if (metaStats !== null) {
+      const meta = document.createElement("div"); meta.className = "meta";
+      meta.textContent = metaStats;
+      const cp = document.createElement("button"); cp.className = "msg-action"; cp.textContent = t("copy");
+      cp.onclick = () => navigator.clipboard.writeText(content).then(() => { cp.textContent = t("copied"); setTimeout(() => (cp.textContent = t("copy")), 1200); });
+      meta.appendChild(cp);
+      assistant.row.parentNode.insertBefore(meta, assistant.row.nextSibling);
+      scroll();
+    }
+    if (!syncRun && !muted) await ttsQueue;
+    if (toolTotal > 0) {
+      const names = Object.keys(toolTally).map((n) => n + " ×" + toolTally[n]).join(", ");
+      noteSet("status_done_tools", { n: String(toolTotal), names }, 6000);
+    } else noteSet("status_done", null, 3000);
+  } catch (e) {
+    noteIdle();
+    const err = document.createElement("div"); err.className = "errline"; err.textContent = t("err") + e.message;
+    assistant.row.parentNode.insertBefore(err, assistant.row.nextSibling);
+  } finally {
+    // flush any thinking text still pending (rAF never fires on a hidden tab)
+    if (thinkFlush !== null) { cancelAnimationFrame(thinkFlush); thinkFlush = null; }
+    if (thinkPend && thinkEl) { thinkEl.textContent += thinkPend; thinkPend = ""; if (thinkBox.open && thinkFollow) thinkEl.scrollTop = thinkEl.scrollHeight; }
+    turn.endTyping();
+    setBusy(false);
+    stopAudio = null;
+    asrFlushPending();
+    // safety net: a run that ended in a non-idle, non-reverting state goes back
+    // to the idle note (e.g. stream cut short)
+    if (noteState.key !== "note" && !noteState.timer) noteIdle();
+    scroll();
+    inputEl.focus();
+  }
+}
+
+/* ---------- 6b) live sync: mirror runs started on other devices ----------
+   Every client keeps a persistent GET /events connection open. Events of a
+   run started on ANOTHER device are rendered here with the same primitives
+   the local send() uses (user bubble, throttled markdown, thinking box, tool
+   trace + cards). The device that started the run renders it through its own
+   POST /chat stream and ignores the mirror (state.generating guard), so there
+   is no double-render. The mirror never plays TTS: two devices never talk at
+   once. On (re)connect the completed state is re-imported first, and a run
+   caught mid-flight is replayed by the server from its buffer. */
+let remoteRun = null; // per-run mirror state (fields mirror send()'s locals)
+let remoteHistoryBusy = false;
+const remoteQueue = []; // events that land while a resync import is in flight
+let watchFirst = true, watchAbort = null, watchVisBound = false;
+
+function remoteScroll(){ if (state.nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+function remoteEndRun(){
+  const r = remoteRun; remoteRun = null;
+  if (!r) return;
+  if (r.mdRaf !== null) { cancelAnimationFrame(r.mdRaf); r.mdRaf = null; }
+  r.mdPending = false;
+  if (r.thinkFlush) { cancelAnimationFrame(r.thinkFlush); r.thinkFlush = null; }
+  if (r.thinkPend && r.thinkEl) { r.thinkEl.textContent += r.thinkPend; r.thinkPend = ""; }
+  if (r.segText && r.turn) { try { renderMd(r.turn.textEl(), r.segText); } catch {} } // final paint of the last segment
+  if (r.turn) r.turn.endTyping();
+  if (r.toolTotal > 0) {
+    const names = Object.keys(r.toolTally).map((n) => n + " \u00d7" + r.toolTally[n]).join(", ");
+    noteSet("status_done_tools", { n: String(r.toolTotal), names }, 6000);
+  } else noteSet("status_done", null, 3000);
+  remoteScroll();
+  // the other device may have created/updated sessions (mirrors send()'s pi refresh)
+  setTimeout(() => { if (state.mode === "pi") loadSessions(); }, 1500);
+}
+
+function remoteEnsureRun(){
+  if (remoteRun) return remoteRun;
+  clearEmptyState();
+  remoteRun = { assistant: null, turn: null, segText: "", mdPending: false, mdRaf: null,
+    thinkBox: null, thinkEl: null, thinkPend: "", thinkFlush: null, thinkFollow: true,
+    sl: null, warnLine: null, toolTotal: 0, toolTally: {}, openTools: [] };
+  return remoteRun;
+}
+// the assistant row is created lazily, on the first content event of the run
+function remoteAssistant(){
+  const r = remoteRun;
+  if (!r.assistant) { r.assistant = addAssistantRow(); r.turn = makeTurn(r.assistant.stream, true); }
+  return r;
+}
+
+async function remoteResync(){
+  if (state.mode !== "pi" || state.generating) return;
+  if (remoteRun) {
+    if (remoteRun.mdRaf !== null) cancelAnimationFrame(remoteRun.mdRaf);
+    if (remoteRun.thinkFlush) cancelAnimationFrame(remoteRun.thinkFlush);
+    remoteRun = null;
+  }
+  noteIdle();
+  remoteHistoryBusy = true;
+  try { await importHistory(); } catch {}
+  remoteHistoryBusy = false;
+  const q = remoteQueue.splice(0);
+  for (const [ev, j] of q) handleRemoteEvent(ev, j);
+}
+
+function handleRemoteEvent(sseEvent, j){
+  if (state.mode !== "pi") return; // chat mode: conversations live in localStorage
+  if (sseEvent === "session_changed") { remoteResync(); return; }
+  if (state.generating) return; // this device started the run: its own stream renders it
+  if (remoteHistoryBusy) { remoteQueue.push([sseEvent, j]); if (remoteQueue.length > 5000) remoteQueue.shift(); return; }
+
+  if (sseEvent === "user") {
+    if (remoteRun) remoteEndRun();
+    tcReset();
+    noteSet("status_working");
+    clearEmptyState();
+    addUserRow(j.text || "");
+    remoteEnsureRun();
+    remoteScroll();
+    return;
+  }
+  if (!remoteRun) return;
+  const r = remoteRun;
+  const scroll = remoteScroll;
+
+  if (sseEvent === "delta" && j.text) {
+    remoteAssistant();
+    r.segText += j.text;
+    if (!r.mdPending) {
+      r.mdPending = true;
+      r.mdRaf = requestAnimationFrame(() => {
+        r.mdPending = false; r.mdRaf = null;
+        renderMd(r.turn.textEl(), r.segText);
+        scroll();
+      });
+    }
+    scroll();
+    return;
+  }
+  if (sseEvent === "thinking" && j.text) {
+    remoteAssistant();
+    if (!r.thinkBox) {
+      r.thinkBox = document.createElement("details");
+      r.thinkBox.className = "chat-think";
+      const sum = document.createElement("summary"); sum.textContent = t("thinking");
+      r.thinkEl = document.createElement("pre");
+      r.thinkBox.appendChild(sum); r.thinkBox.appendChild(r.thinkEl);
+      r.assistant.row.parentNode.insertBefore(r.thinkBox, r.assistant.row);
+      r.thinkBox.addEventListener("toggle", () => { if (r.thinkBox.open) { r.thinkEl.scrollTop = r.thinkEl.scrollHeight; r.thinkFollow = true; } scroll(); });
+      // Pause thinking-follow synchronously on user intent (same pattern as
+      // the chat autoscroll): see the local send() path for the full comment.
+      let thinkLastST = 0;
+      r.thinkEl.addEventListener("wheel", (e) => { if (e.deltaY < 0 && r.thinkFollow) r.thinkFollow = false; }, { passive: true });
+      let thinkTouchY = null;
+      r.thinkEl.addEventListener("touchstart", (e) => { thinkTouchY = e.touches[0].clientY; }, { passive: true });
+      r.thinkEl.addEventListener("touchmove", (e) => {
+        const y = e.touches[0].clientY;
+        if (thinkTouchY !== null && y - thinkTouchY > 4 && r.thinkFollow) r.thinkFollow = false; // finger down = reading earlier thinking
+        thinkTouchY = y;
+      }, { passive: true });
+      r.thinkEl.addEventListener("scroll", () => {
+        const st = r.thinkEl.scrollTop;
+        const down = st > thinkLastST;
+        thinkLastST = st;
+        r.thinkFollow = r.thinkEl.scrollHeight - st - r.thinkEl.clientHeight < 40 && down;
+      });
+    }
+    r.thinkPend += j.text;
+    if (!r.thinkFlush) {
+      // rAF throttle (same as the main text): flush every frame instead of a
+      // 150ms timer, so thinking streams character-by-character too
+      r.thinkFlush = requestAnimationFrame(() => {
+        r.thinkFlush = null;
+        r.thinkEl.textContent += r.thinkPend; r.thinkPend = "";
+        if (r.thinkBox.open && r.thinkFollow) r.thinkEl.scrollTop = r.thinkEl.scrollHeight;
+        scroll();
+      });
+    }
+    scroll();
+    return;
+  }
+  if (sseEvent === "warn") {
+    remoteAssistant();
+    if (!r.warnLine) { r.warnLine = document.createElement("div"); r.warnLine.className = "warnline"; r.warnLine.textContent = t("warn_token"); r.assistant.row.parentNode.insertBefore(r.warnLine, r.assistant.row.nextSibling); scroll(); }
+    return;
+  }
+  if (sseEvent === "search") {
+    if (toolCardsMode) {
+      remoteAssistant();
+      if (!r.sl) { r.sl = document.createElement("div"); r.sl.className = "searchline"; r.assistant.row.parentNode.insertBefore(r.sl, r.assistant.row); }
+      r.sl.textContent = j.done ? t("search") + j.query + "  \u2713" : t("searching") + j.query + "\u2026";
+      if (j.done && j.urls && j.urls.length) {
+        r.sl.innerHTML = "\ud83c\udf10 " + j.urls.map((u) => '<a href="' + u + '" target="_blank" rel="noopener">' + u.replace(/^https?:\/\//, "").slice(0, 40) + "</a>").join("");
+      }
+      scroll();
+    }
+    return;
+  }
+  if (sseEvent === "tool") {
+    remoteAssistant();
+    if (j.phase === "start") {
+      // footer trace: concrete, adaptive length (CSS clips to one line per device)
+      const hint = toolArgHint(j.args);
+      const wide = window.matchMedia("(min-width: 900px)").matches;
+      const cap = wide ? 100 : 14;
+      const cut = hint.length > cap ? hint.slice(0, cap) + "\u2026" : hint;
+      noteSet(cut ? "status_tool_q" : "status_tool_bare", { tool: j.name || "?", hint: cut });
+      r.toolTotal++; r.toolTally[j.name] = (r.toolTally[j.name] || 0) + 1;
+      const argsFull = typeof j.args === "string" ? j.args : JSON.stringify(j.args || {}, null, 2);
+      const ref = tcEntry(r.toolTotal, j.name);
+      if (cut) ref.hint.textContent = "\u2014 " + cut;
+      tcSection(ref, t("console_args"), argsFull.slice(0, 1500));
+      // finish the segment this tool interrupts before opening a fresh one
+      if (r.mdPending) {
+        if (r.mdRaf !== null) { cancelAnimationFrame(r.mdRaf); r.mdRaf = null; }
+        r.mdPending = false;
+        if (r.segText) renderMd(r.turn.textEl(), r.segText);
+      }
+      r.segText = "";
+      if (toolCardsMode) {
+        const box = r.turn.toolBox(j.name);
+        r.openTools.push(box);
+        box.pre.textContent = argsFull.slice(0, 1500);
+      } else {
+        // mirror never plays TTS (always non-sync): close the interrupted
+        // segment so the next narration starts a fresh div instead of
+        // overwriting this one
+        r.turn.closeText();
+      }
+    } else {
+      // sticky trace: the footer keeps the last tool line until the next call
+      let txt = "";
+      const r2 = j.result;
+      if (r2 && Array.isArray(r2.content)) txt = r2.content.map((c) => (c && c.text !== undefined ? String(c.text) : (c && c.type === "image" ? "[image]" : ""))).join("\n");
+      else if (typeof r2 === "string") txt = r2;
+      else if (r2 && typeof r2 === "object") txt = JSON.stringify(r2, null, 2);
+      txt = txt || "(ok)";
+      if (toolCardsMode) {
+        const box = r.openTools.shift();
+        if (box) {
+          box.sum.textContent = t("tool") + (j.name || "tool") + (j.isError ? " \u2717" : " \u2713");
+          box.pre.textContent = txt.slice(0, 4000);
+        }
+      }
+      const ref = tcFifo.shift();
+      if (ref) { ref.st.textContent = j.isError ? "\u2717" : "\u2713"; tcSection(ref, t("console_result"), txt.slice(0, 4000)); }
+    }
+    scroll();
+    return;
+  }
+  if (sseEvent === "status" && j.phase === "compacted") {
+    const fk = (n) => n == null ? "\u2014" : n < 1000 ? String(n) : Math.round(n / 1000) + "k";
+    noteSet("status_compacted", { from: fk(j.from), to: fk(j.to) }, 6000);
+    return;
+  }
+  if (sseEvent === "error") {
+    if (r.assistant) {
+      const err = document.createElement("div"); err.className = "errline"; err.textContent = t("err") + (j.message || "");
+      r.assistant.row.parentNode.insertBefore(err, r.assistant.row.nextSibling);
+      r.turn.stream.querySelectorAll(".msg-content").forEach((n) => { n.innerHTML = ""; });
+    }
+    remoteEndRun();
+    return;
+  }
+  if (sseEvent === "done") { remoteEndRun(); return; }
+  // chunk/partial/meta: local-only concerns (voice, sync preview, stats) \u2014 not mirrored
+}
+
+async function startWatch(){
+  if (!watchVisBound) {
+    watchVisBound = true;
+    // a backgrounded tab can have its stream silently suspended: on wake,
+    // drop the connection so the loop below resyncs from scratch
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && watchAbort) { try { watchAbort.abort(); } catch {} }
+    });
+  }
+  while (true) {
+    try {
+      // resync completed state before (re)listening \u2014 never clobber a local run
+      if (!watchFirst && state.mode === "pi" && !state.generating) { noteIdle(); await importHistory(); }
+      watchFirst = false;
+      watchAbort = new AbortController();
+      const resp = await fetch("/events", { signal: watchAbort.signal });
+      if (!resp.ok || !resp.body) throw new Error("events " + resp.status);
+      await consumeSSE(resp.body.getReader(), handleRemoteEvent);
+    } catch {}
+    await new Promise((res) => setTimeout(res, 2500));
+  }
+}
+
+/* ---------- 7) rendering ---------- */
+function clearEmptyState(){ const es = messagesEl.querySelector(".empty-state"); if (es) es.remove(); }
+function ensureInner(){
+  let inner = messagesEl.querySelector(".messages-inner");
+  if (!inner) { inner = document.createElement("div"); inner.className = "messages-inner"; messagesEl.appendChild(inner); }
+  return inner;
+}
+function addUserRow(text){
+  const inner = ensureInner();
+  const row = document.createElement("div"); row.className = "msg msg-user";
+  const col = document.createElement("div"); col.className = "msg-col";
+  const bubble = document.createElement("div"); bubble.className = "bubble";
+  const content = document.createElement("div"); content.className = "msg-content";
+  content.textContent = text;
+  bubble.appendChild(content); col.appendChild(bubble);
+  const av = document.createElement("div"); av.className = "avatar user"; av.innerHTML = ICONS.user;
+  row.appendChild(col); row.appendChild(av);
+  inner.appendChild(row);
+  if (state.nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+  return row;
+}
+function addAssistantRow(){
+  const inner = ensureInner();
+  const row = document.createElement("div"); row.className = "msg msg-assistant";
+  const av = document.createElement("div"); av.className = "avatar"; av.innerHTML = ICONS.sparkle;
+  const col = document.createElement("div"); col.className = "msg-col";
+  const role = document.createElement("div"); role.className = "msg-role"; role.textContent = t("assistant");
+  const stream = document.createElement("div"); stream.className = "turn-stream";
+  stream.innerHTML = '<div class="typing-row"><div class="typing"><span></span><span></span><span></span></div><div class="vm-eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>';
+  col.appendChild(role); col.appendChild(stream);
+  row.appendChild(av); row.appendChild(col);
+  inner.appendChild(row);
+  if (state.nearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+  return { row, stream };
+}
+/* Assistant-turn transcript: appends ordered segments into a turn-stream. Text
+   segments are .msg-content divs the caller renders into; every tool call gets
+   its own collapsible .toolbox. Opening a tool box closes the current text
+   segment, so the narration that follows starts a fresh one — this is what keeps
+   updates interleaved with the tools instead of bunched up at the end. */
+function makeTurn(stream, live){
+  let curText = null;
+  // busy indicator: for a LIVE turn the three dots stay anchored at the end of
+  // the stream for the whole run, so there is always an at-a-glance "still
+  // working" cue even when the turn is long and interleaves text with tool
+  // calls. New content is inserted BEFORE the indicator (it is never moved, so
+  // its bounce animation is not disturbed) and it is removed via endTyping()
+  // when the turn ends. Completed messages (live=false) get no indicator.
+  let typing = stream.querySelector(".typing-row");
+  let typingAlive = !!typing && !!live;
+  const dropTyping = () => { typingAlive = false; vmStop(); if (typing && typing.parentNode) typing.remove(); };
+  if (!live) dropTyping();
+  else if (typing) vmStart(typing.querySelector(".vm-eq"));
+  // append a new content element, keeping the busy indicator last
+  const addContent = (el) => {
+    if (typingAlive && typing && typing.parentNode === stream) stream.insertBefore(el, typing);
+    else stream.appendChild(el);
+  };
+  return {
+    stream,
+    textEl(){
+      if (!curText){ curText = document.createElement("div"); curText.className = "msg-content"; addContent(curText); }
+      return curText;
+    },
+    closeText(){ curText = null; },
+    toolBox(name, keepText){
+      if (!keepText) curText = null;
+      const tb = document.createElement("details"); tb.className = "toolbox";
+      const sum = document.createElement("summary"), pre = document.createElement("pre");
+      tb.appendChild(sum); tb.appendChild(pre); addContent(tb);
+      sum.textContent = t("tool") + (name || "tool") + "…";
+      return { sum, pre };
+    },
+    endTyping: dropTyping,
+  };
+}
+function renderEmptyState(){
+  messagesEl.innerHTML =
+    '<div class="empty-state">' +
+      '<div class="empty-logo"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2z"/><path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z" opacity=".7"/></svg></div>' +
+      '<h1>' + t("greet") + '</h1>' +
+      '<p>' + t("greet_sub") + '</p>' +
+      '<div class="suggestions">' +
+      [1, 2, 3, 4].map((i) => '<button class="suggestion" data-sug="' + i + '"><span class="s-ico">' + ["💡", "🐍", "🌐", '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>'][i - 1] + '</span><b>' + t("sug" + i + "_t") + '</b><span>' + t("sug" + i) + '</span></button>').join('') +
+      '</div></div>';
+}
+/* ---------- chat conversations (localStorage: the client is the source of truth) ---------- */
+function loadChats(){ try { const j = JSON.parse(localStorage.getItem(LS.chats)); return Array.isArray(j) ? j : []; } catch { return []; } }
+function saveChats(chats){ try { localStorage.setItem(LS.chats, JSON.stringify(chats.slice(0, 60))); } catch {} }
+function findChat(id){ return loadChats().find((c) => c.id === id) || null; }
+function makeTitle(text){
+  const s = String(text || "").trim().replace(/\s+/g, " ");
+  if (!s) return t("new_chat");
+  return s.length > 48 ? s.slice(0, 48) + "…" : s;
+}
+function ensureCurrentChat(firstText){
+  let chats = loadChats();
+  let cur = chats.find((c) => c.id === state.currentChatId);
+  if (!cur) {
+    cur = { id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: makeTitle(firstText), messages: [], createdAt: Date.now(), updatedAt: Date.now() };
+    chats.unshift(cur);
+    state.currentChatId = cur.id;
+  }
+  saveChats(chats);
+  return cur;
+}
+function appendToChat(role, text){
+  if (state.mode !== "chat" || !state.currentChatId) return;
+  const chats = loadChats();
+  const cur = chats.find((c) => c.id === state.currentChatId);
+  if (!cur) return;
+  cur.messages.push({ role, text: String(text) });
+  if (cur.messages.length > 200) cur.messages = cur.messages.slice(-200);
+  cur.updatedAt = Date.now();
+  const i = chats.indexOf(cur); if (i > 0) { chats.splice(i, 1); chats.unshift(cur); }
+  saveChats(chats);
+}
+function deleteChat(id){
+  tcReset();
+  saveChats(loadChats().filter((c) => c.id !== id));
+  if (state.currentChatId === id) { state.currentChatId = null; messagesEl.innerHTML = ""; renderEmptyState(); }
+  renderSidebar();
+}
+function currentChatTitle(){ return state.currentChatId ? (findChat(state.currentChatId) || {}).title || "" : ""; }
+function renderChatList(){
+  const list = $("conv-list");
+  const chats = loadChats().slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  let html = '<div class="conv-group-label">' + t("conversations") + '</div>';
+  if (!chats.length) html += '<div class="conv-empty">' + t("no_conversations") + '</div>';
+  for (const c of chats) {
+    const active = c.id === state.currentChatId ? " active" : "";
+    html += '<div class="conv-item' + active + '" data-chat="' + escapeHtml(c.id) + '" title="' + escapeHtml(c.title) + '">' +
+      '<span class="conv-item-icon">' + ICONS.chat + '</span>' +
+      '<span class="conv-item-title">' + escapeHtml(c.title) + '</span>' +
+      '<button class="conv-dl" data-cdl="' + escapeHtml(c.id) + '" title="' + t("export_chat") + '" aria-label="' + t("export_chat") + '">' + ICONS.download + '</button>' +
+      '<button class="conv-del" data-del="' + escapeHtml(c.id) + '" title="' + t("delete") + '" aria-label="' + t("delete") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div>';
+  }
+  list.innerHTML = html;
+}
+/* --- export a saved chat as a standalone HTML transcript. Text only: the
+       chat store never held thinking/tool calls and /history serves only
+       text blocks, so the export is clean by construction --- */
+const EXPORT_CSS = ':root{color-scheme:light}body{margin:0;background:#fafafa;color:#1a1a1a;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:780px;margin:0 auto;padding:32px 20px 64px}header{border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:22px}header h1{font-size:20px;margin:0 0 6px}header .meta{font-size:12.5px;color:#666}.msg{margin:0 0 22px}.msg .who{font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;margin-bottom:6px}.msg.user .who{color:#1a6ee0}.msg.assistant .who{color:#555}.msg .body p{margin:0 0 10px}.msg .body pre{background:#f0f0f2;border:1px solid #ddd;border-radius:8px;padding:12px;overflow-x:auto;font-size:13.5px}.msg .body code{font-family:ui-monospace,Consolas,monospace}.msg .body h1,.msg .body h2,.msg .body h3{margin:14px 0 8px}.msg .body ul,.msg .body ol{padding-left:22px}a{color:#1a6ee0}.msg .body img{max-width:min(100%,480px);max-height:320px;object-fit:contain;border:1px solid #ddd;border-radius:8px}';
+async function exportChatHtml(id, mode, stitle){
+  let title = "", messages = [];
+  if (mode === "chat") {
+    const conv = findChat(id);
+    if (!conv) return;
+    title = conv.title || "";
+    messages = conv.messages || [];
+  } else {
+    try {
+      const j = await (await fetch("/history?path=" + encodeURIComponent(id))).json();
+      messages = j.history || [];
+      title = stitle || String(id).split(/[\\/]/).pop().replace(/\.(jsonl?)$/, "");
+    } catch { return; }
+  }
+  if (!messages.length) return;
+  const msgHtml = messages.map((m) => {
+    const who = m.role === "user" ? t("you") : t("assistant");
+    let body;
+    try { body = DOMPurify.sanitize(marked.parse(mdNormalize(m.text || "")), { ADD_ATTR: ["class"] }); }
+    catch { body = escapeHtml(m.text || "").replace(/\n/g, "<br>"); }
+    return '<section class="msg ' + escapeHtml(m.role) + '"><div class="who">' + escapeHtml(who) + '</div><div class="body">' + body + "</div></section>";
+  }).join("\n");
+  const now = new Date();
+  const doc = '<!doctype html>\n<html lang="' + document.documentElement.lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + escapeHtml(title) + '</title>\n<style>\n' + EXPORT_CSS + '\n</style>\n</head>\n<body>\n<main>\n<header>\n<h1>' + escapeHtml(title || t("current")) + '</h1>\n<div class="meta">' + escapeHtml(t("exported_from")) + " · " + escapeHtml(now.toLocaleString()) + '</div>\n</header>\n' + msgHtml + "\n</main>\n</body>\n</html>";
+  const slug = String(title).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 60) || "chat";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([doc], { type: "text/html;charset=utf-8" }));
+  a.download = slug + "-" + now.toISOString().slice(0, 10) + ".html";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function openChat(id){
+  if (state.generating || state.mode !== "chat") return;
+  const conv = findChat(id);
+  if (!conv) return;
+  state.currentChatId = id;
+  stopVoice();
+  tcReset();
+  messagesEl.innerHTML = "";
+  for (const m of conv.messages) {
+    if (m.role === "user") addUserRow(m.text);
+    else { const a = addAssistantRow(); const tn = makeTurn(a.stream, false); renderMd(tn.textEl(), m.text); }
+  }
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  state.nearBottom = true; $("btn-scroll-bottom").classList.remove("show"); // fresh chat: follow again
+  // isolate the server context: reset the session, then re-inject ONLY this conversation
+  try {
+    await fetch("/new", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "chat", fresh: true }) });
+    await fetch("/seed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: conv.messages.slice(-40) }) });
+  } catch {}
+  renderSidebar();
+  closeSidebarMobile();
+  inputEl.focus();
+}
+// Current pi project folder name (shown in title) — refreshed by loadProjects
+let piProjectName = "";
+function projectFolderName(cwd){
+  if (!cwd) return "";
+  const BS = String.fromCharCode(92);
+  let s = String(cwd).split(BS).join("/");
+  s = s.replace(/^[A-Za-z]:/, "");
+  const parts = s.split("/").filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : "";
+}
+function renderSidebar(){
+  const list = $("conv-list");
+  const wrap = $("pi-project-wrap");
+  if (state.mode === "pi") {
+    if (wrap) wrap.style.display = "";
+    list.innerHTML = '<div class="conv-group-label">' + t("sessions") + '</div>';
+    loadProjects();
+    loadSessions();
+  } else {
+    if (wrap) wrap.style.display = "none";
+    renderChatList();
+  }
+  $("chat-title").textContent = state.mode === "pi" ? (piProjectName || t("pi_session")) : (currentChatTitle() || t("current"));
+}
+async function loadProjects(){
+  const sel = $("pi-project");
+  if (!sel) return;
+  try {
+    const j = await (await fetch("/projects")).json();
+    const cur = j.current || "";
+    const delBtn = $("pi-project-del");
+    if (delBtn) delBtn.disabled = !j.currentIsProject;
+    piProjectName = projectFolderName(cur);
+    if (state.mode === "pi") { const tel = $("chat-title"); if (tel) tel.textContent = piProjectName || t("pi_session"); }
+    const short = (c) => String(c).replace(/^[A-Za-z]:[\\/]/, "…\\");
+    const opts = [new Option(t("pi_project_current") + ": " + short(cur), cur)];
+    opts.push(new Option(t("new_project"), "__new"));
+    for (const p of j.projects || []) {
+      if (p.cwd.toLowerCase() === cur.toLowerCase()) continue;
+      opts.push(new Option(short(p.cwd) + (p.modified ? "  ·  " + p.modified.slice(0, 10) : ""), p.cwd));
+    }
+    const prev = sel.value;
+    sel.replaceChildren(...opts);
+    if (prev && prev !== "__new" && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    else sel.value = cur;
+  } catch {}
+}
+// ---- pi project explorer (cross-platform file browser modal) ----
+let explorerPath = "";
+async function explorerOpen() {
+  $("modal-explorer").classList.add("show");
+  $("explorer-err").textContent = "";
+  $("explorer-newname").value = "";
+  try {
+    const j = await (await fetch("/fs/roots")).json();
+    $("explorer-root").replaceChildren(new Option(t("explorer_root"), ""), ...(j.roots || []).map((r) => new Option(r, r)));
+  } catch {}
+  await explorerGo("");
+}
+async function explorerGo(dir) {
+  let j;
+  try { j = await (await fetch("/fs/list?path=" + encodeURIComponent(dir || ""))).json(); }
+  catch (e) { $("explorer-err").textContent = String((e && e.message) || e); return; }
+  if (j.error) { $("explorer-err").textContent = j.error; return; }
+  $("explorer-err").textContent = "";
+  explorerPath = j.path;
+  renderCrumbs(j.crumbs || []);
+  const up = $("explorer-up");
+  up.disabled = !j.parent;
+  up.dataset.target = j.parent || "";
+  const rs = $("explorer-root");
+  // keep the "Vai a…" placeholder visible when not standing on a root (never blank)
+  rs.value = Array.from(rs.options).some((o) => o.value && o.value === j.path) ? j.path : "";
+  renderList(j.entries || []);
+  $("explorer-mkdir-btn").disabled = !j.canMkdir;
+}
+function renderCrumbs(crumbs) {
+  const el = $("explorer-crumbs");
+  el.replaceChildren();
+  crumbs.forEach((c, i) => {
+    if (i) { const s = document.createElement("span"); s.className = "explorer-sep"; s.textContent = "›"; el.appendChild(s); }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "explorer-crumb" + (i === crumbs.length - 1 ? " cur" : "");
+    b.textContent = c.name;
+    if (i < crumbs.length - 1) b.onclick = () => explorerGo(c.path);
+    el.appendChild(b);
+  });
+}
+function renderList(entries) {
+  const list = $("explorer-list");
+  list.replaceChildren();
+  if (!entries.length) {
+    const e = document.createElement("div"); e.className = "explorer-empty"; e.textContent = t("explorer_empty");
+    list.appendChild(e); return;
+  }
+  const NS = "http://www.w3.org/2000/svg";
+  for (const en of entries) {
+    const row = document.createElement("div");
+    row.className = "explorer-row" + (en.isDir ? "" : " file");
+    const ico = document.createElementNS(NS, "svg");
+    ico.setAttribute("width", "15"); ico.setAttribute("height", "15"); ico.setAttribute("viewBox", "0 0 24 24");
+    ico.setAttribute("fill", "none"); ico.setAttribute("stroke", "currentColor"); ico.setAttribute("stroke-width", "2");
+    ico.setAttribute("stroke-linecap", "round"); ico.setAttribute("stroke-linejoin", "round");
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", en.isDir
+      ? "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.6a2 2 0 0 1-1.7-.9L9.4 3.9A2 2 0 0 0 7.7 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+      : "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M15 2v5h5");
+    ico.appendChild(p); row.appendChild(ico);
+    const nm = document.createElement("span"); nm.textContent = en.name; row.appendChild(nm);
+    if (en.isDir) row.onclick = () => explorerGo(en.path);
+    list.appendChild(row);
+  }
+}
+async function explorerMkdir() {
+  const name = $("explorer-newname").value.trim();
+  if (!name || !explorerPath) return;
+  let j;
+  try { j = await (await fetch("/fs/mkdir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: explorerPath, name }) })).json(); }
+  catch (e) { $("explorer-err").textContent = String((e && e.message) || e); return; }
+  if (j.error) { $("explorer-err").textContent = j.error; return; }
+  $("explorer-newname").value = "";
+  await explorerGo(j.path);
+}
+async function explorerSelect() {
+  if (!explorerPath) return;
+  try { await fetch("/project", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cwd: explorerPath }) }); } catch {}
+  $("modal-explorer").classList.remove("show");
+  await importHistory();
+  await loadProjects();
+}
+async function loadSessions(){
+  const list = $("conv-list");
+  try {
+    const j = await (await fetch("/sessions")).json();
+    if (state.mode !== "pi") return;
+    const sessions = j.sessions || [];
+    let html = '<div class="conv-group-label">' + t("sessions") + '</div>';
+    if (!sessions.length) html += '<div class="conv-empty">' + t("no_sessions") + '</div>';
+    for (const s of sessions) {
+      const title = s.title || (s.id ? String(s.id).slice(0, 8) : "session");
+      const when = s.modified ? new Date(s.modified).toLocaleDateString([], { day: "2-digit", month: "short" }) : "";
+      const active = s.id === j.currentId ? " active" : "";
+      html += '<div class="conv-item' + active + '" data-session="' + escapeHtml(s.path || s.id) + '" title="' + escapeHtml(title) + '">' +
+        '<span class="conv-item-icon">' + ICONS.chat + '</span>' +
+        '<span class="conv-item-title">' + escapeHtml(title) + (when ? '<span class="conv-when">' + when + '</span>' : "") + '</span>' +
+        '<button class="conv-dl" data-sdl="' + escapeHtml(s.path || s.id) + '" data-stitle="' + escapeHtml(title) + '" title="' + t("export_chat") + '" aria-label="' + t("export_chat") + '">' + ICONS.download + '</button>' +
+        '<button class="conv-del" data-sdel="' + escapeHtml(s.path || s.id) + '" title="' + t("delete") + '" aria-label="' + t("delete") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div>';
+    }
+    list.innerHTML = html;
+  } catch { if (state.mode === "pi") list.innerHTML = '<div class="conv-group-label">' + t("sessions") + '</div><div class="conv-empty">' + t("load_failed") + '</div>'; }
+}
+async function deletePiSession(sp){
+  tcReset();
+  try {
+    const r = await (await fetch("/session/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: sp }) })).json();
+    if (state.mode !== "pi") return;
+    if (r && r.wasCurrent) {
+      // deleted the session open in the chat: the server rebuilt a clean session,
+      // so reload the (now empty) history -> the chat resets to the welcome page
+      await importHistory();
+    } else {
+      await loadSessions();
+    }
+  } catch {}
+}
+async function deletePiProject(){
+  const name = piProjectName || t("pi_session");
+  if (!confirm(t("confirm_delete_project").replace("{name}", name))) return;
+  let r;
+  try { r = await (await fetch("/project/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json(); }
+  catch (e) { return; }
+  if (r && r.error) { alert(r.error); return; }
+  if (state.mode !== "pi") return;
+  if (r && r.wasCurrent) { await importHistory(); }
+  await loadProjects();
+}
+async function importHistory(){
+  let hist = [];
+  try { const j = await (await fetch("/history")).json(); hist = j.history || []; } catch {}
+  messagesEl.innerHTML = "";
+  if (!hist.length) { renderEmptyState(); renderSidebar(); return; }
+  for (const m of hist) {
+    if (m.role === "user") addUserRow(m.text);
+    else { const a = addAssistantRow(); const tn = makeTurn(a.stream, false); renderMd(tn.textEl(), m.text); }
+  }
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  state.nearBottom = true; $("btn-scroll-bottom").classList.remove("show"); // fresh history: follow again
+  renderSidebar();
+}
+function updateModeSwitcher(){
+  document.querySelectorAll("#mode-switch button").forEach((b) => b.classList.toggle("active", b.dataset.mode === state.mode));
+  updateNewButtonLabel();
+}
+// the "new" button depends on the mode: "New chat" in chat, "New session" in pi
+function updateNewButtonLabel(){
+  const el = $("btn-new-label");
+  if (!el) return;
+  el.textContent = state.mode === "pi" ? t("new_session") : t("new_chat");
+}
+// model picker: the catalog comes from the backend (router mode lists every
+// model with its load status); selection is explicit, and load/unload drive
+// the proxy — with the proxy in router mode this client is the sole driver
+async function refreshModelPicker(){
+  const sel = $("set-model-sel"), st = $("model-status");
+  if (!sel || !st) return;
+  try {
+    const j = await (await fetch("/model/list")).json();
+    const models = j.models || [];
+    sel.replaceChildren(...models.map((id) => {
+      const o = document.createElement("option");
+      o.value = id;
+      o.textContent = id;
+      return o;
+    }));
+    if (j.current) sel.value = j.current;
+    st.textContent = models.length ? t("model_in_use") + j.current : t("model_none");
+  } catch (e) { st.textContent = t("err") + e.message; }
+}
+async function setMode(m){
+  if (state.generating || m === state.mode) return;
+  state.mode = m;
+  updateModeSwitcher();
+  stopVoice();
+  tcReset(); // the tool console is per-run: never carry it across a mode switch
+  try { await fetch("/mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: m }) }); } catch {}
+  await importHistory();
+  closeSidebarMobile();
+  inputEl.focus();
+}
+/* ----- share links (config share.enabled) ----- */
+let shareEnabled = false, shareBusy = false;
+function decorateShareLinks(el){
+  if (!shareEnabled) return;
+  el.querySelectorAll("a[href]").forEach((a) => {
+    let pathname = "";
+    try { pathname = new URL(a.href, location.origin).pathname; } catch { return; }
+    if (!pathname.startsWith("/out/")) return;
+    if (a.nextElementSibling && a.nextElementSibling.classList && a.nextElementSibling.classList.contains("sharebtn")) return;
+    const b = document.createElement("button");
+    b.className = "sharebtn"; b.textContent = "\ud83d\udd17"; b.title = t("share_copy");
+    b.onclick = async (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      if (shareBusy) return;
+      shareBusy = true;
+      const rel = decodeURIComponent(pathname.slice("/out/".length));
+      try {
+        const r = await fetch("/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: rel }) });
+        const j = await r.json();
+        if (r.ok) { try { await navigator.clipboard.writeText(j.url); } catch {} a.href = j.url; }
+      } catch {}
+      finally { shareBusy = false; }
+    };
+    a.after(b);
+  });
+}
+async function loadShares(){
+  const list = $("shares-list");
+  if (!list) return;
+  try {
+    const j = await (await fetch("/shares")).json();
+    shareEnabled = !!j.enabled;
+    list.innerHTML = "";
+    if (!shareEnabled) { list.innerHTML = '<div class="share-empty">' + t("shares_disabled") + '</div>'; return; }
+    if (!j.shares || !j.shares.length) { list.innerHTML = '<div class="share-empty">' + t("no_shares") + '</div>'; return; }
+    for (const s of j.shares) {
+      const row = document.createElement("div"); row.className = "share-row";
+      const when = new Date(s.exp).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+      const sp = document.createElement("span"); sp.className = "spath"; sp.textContent = s.path;
+      const ex = document.createElement("span"); ex.className = "sexp"; ex.textContent = t("share_expires") + " " + when;
+      const cp = document.createElement("button"); cp.textContent = "\ud83d\udd17 " + t("share_copy");
+      cp.onclick = async () => { try { await navigator.clipboard.writeText((j.base || "") + "/s/" + s.token); cp.textContent = "\u2713"; setTimeout(() => (cp.textContent = "\ud83d\udd17 " + t("share_copy")), 1200); } catch {} };
+      const rv = document.createElement("button"); rv.textContent = "\u2715"; rv.title = t("close");
+      rv.onclick = async () => { await fetch("/share", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: s.token }) }); loadShares(); };
+      row.appendChild(sp); row.appendChild(ex); row.appendChild(cp); row.appendChild(rv);
+      list.appendChild(row);
+    }
+  } catch { shareEnabled = false; }
+}
+function escapeHtml(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+/* ---------- 8) settings / UI ---------- */
+function applyTheme(){
+  const theme = document.documentElement.getAttribute("data-theme");
+  $("theme-icon").innerHTML = theme === "dark" ? ICONS.sun : ICONS.moon;
+}
+function updateMuteIcon(){ $("mute-icon").innerHTML = muted ? ICONS.speakerOff : ICONS.speakerOn; document.body.classList.toggle("voice-off", muted); }
+function setTheme(theme){
+  document.documentElement.setAttribute("data-theme", theme);
+  saveLS(LS.theme, theme);
+  applyTheme();
+  document.querySelectorAll("#seg-theme button").forEach((b) => b.classList.toggle("active", b.dataset.theme === theme));
+}
+function setLanguage(l){
+  lang = l; saveLS(LS.lang, l); applyLang(); renderSidebar();
+  if (!state.generating && !messagesEl.querySelector(".msg")) renderEmptyState();
+  document.querySelectorAll("#seg-lang button").forEach((b) => b.classList.toggle("active", b.dataset.lang === l));
+}
+function setSendButtonIdle(){ sendBtn.classList.remove("stop"); sendBtn.innerHTML = ICONS.send; sendBtn.title = t("send"); }
+
+let voiceList = null, voiceRestored = false;
+// rebuild the voice select in the CURRENT ui language: the only translatable
+// entry is "auto" (voice names are identifiers), so a language switch must
+// repaint this select or it would keep a stale label
+function renderVoiceOptions(){
+  if (!voiceList) return;
+  const sel = $("set-voice");
+  const opt = (v, label) => { const o = document.createElement("option"); o.value = v; o.textContent = label; return o; };
+  const prev = sel.value;
+  if (voiceList.engine === "titl") {
+    // local engine: voices carry a ready label (name · language); no edge-style prettifying
+    sel.replaceChildren(opt("auto", t("voice_auto")), ...voiceList.voices.map((v) => opt(v.name, v.label || v.name)));
+  } else {
+    const sorted = [...voiceList.voices].sort((a, b) => {
+      const rank = (n) => (n.startsWith("it-") ? 0 : n.startsWith("en-GB") ? 1 : 2);
+      return rank(a.name) - rank(b.name) || a.name.localeCompare(b.name);
+    });
+    const pretty = (n) => { const c = n.replace(/Neural$|Multilingual$/, ""); const p = c.split("-"); return p.length >= 3 ? p.slice(2).join(" ") + " · " + p[0] + "-" + p[1] : c.replace(/-/g, " "); };
+    sel.replaceChildren(opt("auto", t("voice_auto")), ...sorted.map((v) => opt(v.name, pretty(v.name))));
+  }
+  if (!voiceRestored) {
+    // first paint: the only source of truth is what this browser saved.
+    // No saved preference means AUTO, and the server is told so explicitly.
+    voiceRestored = true;
+    const sv = loadLS(LS.voice);
+    const valid = sv !== null && [...sel.options].some((o) => o.value === sv);
+    sel.value = valid ? sv : "auto";
+    fetch("/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: valid ? sv : "auto" }) });
+    return;
+  }
+  sel.value = [...sel.options].some((o) => o.value === prev) ? prev : "auto";
+}
+async function loadVoices(){
+  try {
+    const j = await (await fetch("/voices")).json();
+    if (!j.voices) return;
+    voiceList = j;
+    renderVoiceOptions();
+  } catch {}
+}
+
+/* ---------- 9) events & init ---------- */
+// thinking level (bulb next to the paperclip): click opens the level menu —
+// model default / off / low / medium / high / xhigh. Bulb grayed when off,
+// lit otherwise; persisted in LS.thinking.
+const THINK_ORDER = ["default", "off", "low", "medium", "high", "xhigh"];
+let thinkLevel = "default";
+function thinkName(v){ return v === "default" ? "model default" : v; }
+function thinkShow(){
+  $("btn-think").classList.toggle("lit", thinkLevel !== "off");
+  [...$("think-menu").children].forEach((el, i) => el.classList.toggle("cur", THINK_ORDER[i] === thinkLevel));
+}
+async function thinkSet(v){
+  thinkLevel = v;
+  thinkShow();
+  saveLS(LS.thinking, v);
+  try { await fetch("/thinking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ level: v }) }); } catch {}
+}
+function thinkMenuOpen(open){ $("think-menu").hidden = !open; }
+
+function bindEvents(){
+  inputEl.addEventListener("input", () => { inputEl.style.height = "auto"; inputEl.style.height = Math.min(inputEl.scrollHeight, 200) + "px"; });
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!state.generating && (inputEl.value.trim() || atts.length)) { const tx = inputEl.value; inputEl.value = ""; inputEl.style.height = "auto"; send(tx); } }
+  });
+  sendBtn.addEventListener("click", () => {
+    if (state.generating) { fetch("/stop", { method: "POST" }); if (stopAudio) stopAudio(); return; }
+    if (asrOn) return; // mic mode: turns close automatically, no manual send
+    const tx = inputEl.value; if (!tx.trim() && !atts.length) return;
+    inputEl.value = ""; inputEl.style.height = "auto"; send(tx);
+  });
+  $("btn-mic").addEventListener("click", () => { if (asrOn) asrToggleOff(); else asrToggleOn(); });
+  $("set-asrdraft").addEventListener("change", () => { asrDraftMode = $("set-asrdraft").checked; saveLS(LS.asrdraft, asrDraftMode ? "on" : "off"); });
+  $("set-asrlang").addEventListener("change", () => { asrLangMode = $("set-asrlang").value; saveLS(LS.asrlang, asrLangMode); });
+  messagesEl.addEventListener("click", (e) => {
+    const im = e.target.closest(".msg-content img");
+    if (im) { window.open(im.src, "_blank", "noopener"); return; }
+    const sug = e.target.closest("[data-sug]");
+    if (sug) { const i = +sug.dataset.sug; const tx = t("sug" + i); inputEl.value = ""; send(tx); }
+  });
+  /* Autoscroll follow. The view follows the stream only while it sits at the
+     bottom; the moment the user scrolls up it pauses, so earlier messages can
+     be read while the model works. The pause happens synchronously on the input
+     gesture (wheel/keys/touch): scroll events lag input by up to a frame, and a
+     streaming delta landing in between would otherwise snap the view back before
+     the flag flips. Re-engaging uses a two-threshold hysteresis (engage close
+     to the bottom, disengage only when clearly far) so an overscroll bounce at
+     the bottom can't flip the state. The scroll-to-bottom button is driven by
+     distance alone, so it never lingers while the view is at the bottom. */
+  const FOLLOW_ENGAGE = 50;   // within this many px of the bottom → follow on
+  const FOLLOW_DISENGAGE = 120; // beyond this many px → follow off + button shows
+  const syncScrollBtn = (dist) => $("btn-scroll-bottom").classList.toggle("show", dist > FOLLOW_DISENGAGE);
+  const pauseFollow = () => { state.nearBottom = false; };
+  messagesEl.addEventListener("wheel", (e) => { if (e.deltaY < 0) pauseFollow(); }, { passive: true });
+  const upKeys = { ArrowUp: 1, PageUp: 1, Home: 1 };
+  messagesEl.addEventListener("keydown", (e) => { if (upKeys[e.key]) pauseFollow(); });
+  let touchY = null;
+  messagesEl.addEventListener("touchstart", (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+  messagesEl.addEventListener("touchmove", (e) => {
+    const y = e.touches[0].clientY;
+    if (touchY !== null && y - touchY > 4) pauseFollow(); // finger down = reading older messages
+    touchY = y;
+  }, { passive: true });
+  messagesEl.addEventListener("scroll", () => {
+    const st = messagesEl.scrollTop;
+    const dist = messagesEl.scrollHeight - st - messagesEl.clientHeight;
+    if (dist < FOLLOW_ENGAGE) state.nearBottom = true;         // at the bottom → follow
+    else if (dist > FOLLOW_DISENGAGE) state.nearBottom = false; // clearly scrolled up → pause
+    // dead zone between the two thresholds: keep the current state
+    syncScrollBtn(dist);
+  });
+  $("btn-scroll-bottom").addEventListener("click", () => {
+    $("btn-scroll-bottom").classList.remove("show"); // immediate feedback; the listener re-syncs
+    messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: "smooth" });
+  });
+  $("model-refresh").addEventListener("click", refreshModelPicker);
+  $("model-select").addEventListener("click", async () => {
+    const st = $("model-status");
+    st.textContent = t("model_working");
+    try {
+      const r = await (await fetch("/model/select", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: $("set-model-sel").value }) })).json();
+      st.textContent = r.error ? t("err") + r.error : t("model_selected") + r.model;
+    } catch (e) { st.textContent = t("err") + e.message; }
+    await refreshModelPicker();
+  });
+
+  $("btn-new").addEventListener("click", async () => {
+    inputEl.disabled = true;
+    let ok = false;
+    const isPi = state.mode === "pi";
+    const opts = isPi ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "pi", fresh: true }) } : { method: "POST" };
+    for (let a = 0; a < 3 && !ok; a++) { try { ok = (await fetch("/new", opts)).ok; } catch {} if (!ok) await new Promise((r) => setTimeout(r, 300)); }
+    inputEl.disabled = false;
+    if (!ok) { alert(t("st_reset_failed")); return; }
+    stopVoice();
+    tcReset();
+    if (!isPi) state.currentChatId = null;
+    state.title = null;
+    await importHistory();
+    closeSidebarMobile(); inputEl.focus();
+  });
+  $("btn-menu").addEventListener("click", () => {
+    if (sidebarIsMobile()){
+      $("sidebar").classList.toggle("open");
+      $("backdrop").classList.toggle("show", $("sidebar").classList.contains("open"));
+    } else {
+      setSidebarCollapsed(!document.body.classList.contains("sidebar-collapsed"), true);
+    }
+  });
+  $("backdrop").addEventListener("click", closeSidebarMobile);
+  $("btn-close-sidebar").addEventListener("click", closeSidebar);
+  $("pi-project").addEventListener("change", async () => {
+    const sel = $("pi-project");
+    const cwd = sel.value;
+    if (!cwd) return;
+    if (cwd === "__new") {
+      explorerOpen();
+      await loadProjects();
+      return;
+    }
+    try { await fetch("/project", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cwd }) }); } catch {}
+    await importHistory();
+  });
+  $("pi-project-del").addEventListener("click", deletePiProject);
+  $("btn-close-explorer").addEventListener("click", () => $("modal-explorer").classList.remove("show"));
+  $("explorer-up").addEventListener("click", function () { if (this.dataset.target) explorerGo(this.dataset.target); });
+  $("explorer-root").addEventListener("change", function () { if (this.value) explorerGo(this.value); });
+  $("explorer-mkdir-btn").addEventListener("click", explorerMkdir);
+  $("explorer-newname").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); explorerMkdir(); } });
+  $("explorer-select").addEventListener("click", explorerSelect);
+  $("mode-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
+  $("conv-list").addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) { if (confirm(t("confirm_delete"))) deleteChat(del.dataset.del); return; }
+    const sdel = e.target.closest("[data-sdel]");
+    if (sdel) { if (confirm(t("confirm_delete_session"))) await deletePiSession(sdel.dataset.sdel); return; }
+    const cdl = e.target.closest("[data-cdl]");
+    if (cdl) { await exportChatHtml(cdl.dataset.cdl, "chat"); return; }
+    const sdl = e.target.closest("[data-sdl]");
+    if (sdl) { await exportChatHtml(sdl.dataset.sdl, "pi", sdl.dataset.stitle); return; }
+    const chatItem = e.target.closest("[data-chat]");
+    if (chatItem) { await openChat(chatItem.dataset.chat); return; }
+    const item = e.target.closest("[data-session]");
+    if (!item) return;
+    tcReset();
+    try {
+      await fetch("/resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: item.dataset.session }) });
+      state.mode = "pi";
+      updateModeSwitcher();
+      await importHistory();
+      closeSidebarMobile();
+    } catch {}
+  });
+
+  $("btn-theme").addEventListener("click", () => { setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); });
+  $("lang-toggle").addEventListener("click", (e) => { const b = e.target.closest("[data-lang]"); if (b) setLanguage(b.dataset.lang); });
+
+  $("btn-settings").addEventListener("click", () => { $("modal-settings").classList.add("show"); closeSidebarMobile(); refreshModelPicker(); });
+  $("btn-close-settings").addEventListener("click", () => $("modal-settings").classList.remove("show"));
+  $("modal-settings").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("modal-settings").classList.remove("show"); });
+  $("btn-shares").addEventListener("click", () => { $("modal-shares").classList.add("show"); closeSidebarMobile(); loadShares(); });
+  $("btn-close-shares").addEventListener("click", () => $("modal-shares").classList.remove("show"));
+  $("modal-shares").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("modal-shares").classList.remove("show"); });
+  $("btn-about").addEventListener("click", () => { $("modal-license").classList.add("show"); closeSidebarMobile(); });
+  $("btn-close-license").addEventListener("click", () => $("modal-license").classList.remove("show"));
+  $("modal-license").addEventListener("click", (e) => { if (e.target === e.currentTarget) $("modal-license").classList.remove("show"); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { thinkMenuOpen(false); $("modal-settings").classList.remove("show"); $("modal-shares").classList.remove("show"); $("modal-license").classList.remove("show"); } });
+
+  $("set-voice").addEventListener("change", async () => {
+    await fetch("/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("set-voice").value }) });
+    saveLS(LS.voice, $("set-voice").value);
+  });
+  $("set-engine").addEventListener("change", async () => {
+    const eng = $("set-engine").value;
+    saveLS(LS.engine, eng);
+    try { await fetch("/tts/engine", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine: eng }) }); } catch {}
+    await loadVoices(); // repopulate the voice picker for the new engine
+  });
+  // thinking bulb: build the level menu, wire toggle + selection + outside click
+  THINK_ORDER.forEach((v) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ti";
+    b.textContent = thinkName(v);
+    b.addEventListener("click", (e) => { e.stopPropagation(); thinkSet(v); thinkMenuOpen(false); });
+    $("think-menu").appendChild(b);
+  });
+  $("btn-think").addEventListener("click", (e) => { e.stopPropagation(); thinkMenuOpen($("think-menu").hidden); });
+  document.addEventListener("click", (e) => { if (!$("think-menu").hidden && !e.target.closest(".think-anchor")) thinkMenuOpen(false); });
+  thinkShow();
+  $("set-search").addEventListener("change", async () => {
+    searchOn = $("set-search").checked;
+    saveLS(LS.search, searchOn ? "1" : "0");
+    await fetch("/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: searchOn }) });
+  });
+  $("btn-mute").addEventListener("click", async () => {
+    muted = !muted;
+    saveLS(LS.mute, muted ? "1" : "0");
+    updateMuteIcon();
+    try { await fetch("/mute", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: muted }) }); } catch {}
+    if (muted) stopVoice();
+  });
+  $("set-sync").addEventListener("change", () => {
+    syncMode = $("set-sync").value === "sync";
+    saveLS(LS.sync, $("set-sync").value);
+  });
+  $("set-toolcards").addEventListener("change", () => {
+    toolCardsMode = $("set-toolcards").value === "on";
+    saveLS(LS.toolcards, $("set-toolcards").value);
+  });
+  $("tc-toggle").addEventListener("click", () => { $("toolconsole").hidden = !$("toolconsole").hidden; });
+  $("tc-close").addEventListener("click", () => { $("toolconsole").hidden = true; });
+  $("btn-clip").addEventListener("click", () => $("file-input").click());
+  $("file-input").addEventListener("change", (e) => {
+    [...e.target.files].forEach(addAttach);
+    e.target.value = "";
+  });
+}
+function sidebarIsMobile(){ return window.matchMedia("(max-width:820px)").matches; }
+function closeSidebarMobile(){ $("sidebar").classList.remove("open"); $("backdrop").classList.remove("show"); }
+function closeSidebar(){ if (sidebarIsMobile()) closeSidebarMobile(); else setSidebarCollapsed(true, true); }
+// Desktop-only: persist the collapsed state so the sidebar reopens as the user
+// left it. Nothing saved = open (default). The class is inert on mobile (the
+// CSS rules that use it live in the min-width:821px media query).
+function setSidebarCollapsed(collapsed, persist){
+  document.body.classList.toggle("sidebar-collapsed", collapsed);
+  if (persist) saveLS(LS.sidebar, collapsed ? "closed" : "open");
+}
+
+async function init(){
+  try { console.log("%cNEXUS", "color:#a78bfa;font-weight:800;font-size:14px;letter-spacing:1px"); } catch {}
+  // restore UI prefs
+  if (loadLS(LS.sidebar) === "closed") document.body.classList.add("sidebar-collapsed");
+  const sl = loadLS(LS.lang); if (sl === "it" || sl === "en") lang = sl;
+  const st = loadLS(LS.theme); if (st === "dark" || st === "light") document.documentElement.setAttribute("data-theme", st);
+  const ss = loadLS(LS.search); searchOn = ss === null ? true : ss === "1";
+  const sm = loadLS(LS.mute); muted = sm === "1";
+  const sy = loadLS(LS.sync); syncMode = sy === "sync";
+  const sth = loadLS(LS.thinking);
+  const tc = loadLS(LS.toolcards); toolCardsMode = tc === "on";
+  const ad = loadLS(LS.asrdraft); asrDraftMode = ad === "on";
+  const al = loadLS(LS.asrlang); asrLangMode = (al === "en" || al === "it,en") ? al : "it";
+
+  applyLang(); applyTheme();
+  $("set-search").checked = searchOn; updateMuteIcon();
+  $("set-sync").value = syncMode ? "sync" : "fast";
+  $("set-toolcards").value = toolCardsMode ? "on" : "off";
+  $("set-asrdraft").checked = asrDraftMode;
+  $("set-asrlang").value = asrLangMode;
+  if (sth) thinkLevel = sth;
+  document.querySelectorAll("#seg-theme button").forEach((b) => b.classList.toggle("active", b.dataset.theme === document.documentElement.getAttribute("data-theme")));
+
+  // push server-side prefs to match restored UI (search/mute/thinking)
+  try { await fetch("/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: searchOn }) }); } catch {}
+  try { await fetch("/mute", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: muted }) }); } catch {}
+  if (sth) { try { await fetch("/thinking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ level: sth }) }); } catch {} }
+
+  // mode
+  try { const j = await (await fetch("/status")).json(); if (j.mode === "pi" || j.mode === "chat") { state.mode = j.mode; } if (j.cwd) piProjectName = projectFolderName(j.cwd); } catch {}
+  // model panel (read-only, mirrors backend) + auto-refresh — like classic
+  refreshModelPicker();
+  setInterval(() => { if ($("modal-settings").classList.contains("show")) refreshModelPicker(); }, 30000);
+  // TTS engine: restore the saved choice and tell the server BEFORE loading
+  // voices, so /voices returns the voice picker for the active engine
+  const eng = loadLS(LS.engine); const engine = (eng === "titl" || eng === "edge") ? eng : "edge";
+  $("set-engine").value = engine;
+  try { await fetch("/tts/engine", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ engine }) }); } catch {}
+  loadVoices();
+  updateModeSwitcher();
+  loadShares();
+
+  if (state.mode === "pi") { await importHistory(); } else { renderEmptyState(); renderSidebar(); }
+  setSendButtonIdle();
+  // live sync: mirror runs started on other devices (pi mode) \u2014 fire-and-forget,
+  // it loops forever and resyncs on every (re)connection
+  startWatch();
+  bindEvents();
+  inputEl.focus();
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
