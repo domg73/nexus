@@ -1,3 +1,5 @@
+![NEXUS banner](assets/banner.jpeg)
+
 # NEXUS
 
 > 🎧 **Live demo (non-interactive):** [ai.domg73.cc/nexus](https://ai.domg73.cc/nexus/) — a simulated NEXUS conversation (user input, agent reasoning, code generation, web search, voice synced to the text) that plays automatically. It does not accept input — to run the interactive NEXUS yourself, see [Setup](#setup-portable).
