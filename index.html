@@ -2494,10 +2494,13 @@ function bindEvents(){
      be read while the model works. The pause happens synchronously on the input
      gesture (wheel/keys/touch): scroll events lag input by up to a frame, and a
      streaming delta landing in between would otherwise snap the view back before
-     the flag flips. Re-engaging uses a two-threshold hysteresis (engage close
-     to the bottom, disengage only when clearly far) so an overscroll bounce at
-     the bottom can't flip the state. The scroll-to-bottom button is driven by
-     distance alone, so it never lingers while the view is at the bottom. */
+     the flag flips. Re-engaging is direction-aware: only scrolling DOWN close to
+     the bottom turns follow back on, so the first small frames of an upward
+     gesture can never re-arm the snap (during fast streaming that used to pin
+     the view to the bottom). Drifting up inside the dead zone (scrollbar drag)
+     pauses as well; near the bottom the state is kept so an overscroll bounce
+     can't flip it. The scroll-to-bottom button is driven by distance alone, so
+     it never lingers while the view is at the bottom. */
   const FOLLOW_ENGAGE = 50;   // within this many px of the bottom → follow on
   const FOLLOW_DISENGAGE = 120; // beyond this many px → follow off + button shows
   const syncScrollBtn = (dist) => $("btn-scroll-bottom").classList.toggle("show", dist > FOLLOW_DISENGAGE);
@@ -2512,12 +2515,21 @@ function bindEvents(){
     if (touchY !== null && y - touchY > 4) pauseFollow(); // finger down = reading older messages
     touchY = y;
   }, { passive: true });
+  let lastST = messagesEl.scrollTop;
   messagesEl.addEventListener("scroll", () => {
     const st = messagesEl.scrollTop;
+    const down = st > lastST; // moving toward the bottom
+    lastST = st;
     const dist = messagesEl.scrollHeight - st - messagesEl.clientHeight;
-    if (dist < FOLLOW_ENGAGE) state.nearBottom = true;         // at the bottom → follow
-    else if (dist > FOLLOW_DISENGAGE) state.nearBottom = false; // clearly scrolled up → pause
-    // dead zone between the two thresholds: keep the current state
+    if (dist < FOLLOW_ENGAGE) {
+      if (down) state.nearBottom = true;          // scrolled back down to the bottom → follow
+      // moving up near the bottom: keep state (bounce-safe; gestures pause synchronously)
+    } else if (dist > FOLLOW_DISENGAGE) {
+      state.nearBottom = false;                    // clearly scrolled up → pause
+    } else if (!down) {
+      state.nearBottom = false;                    // drifting up in the dead zone (scrollbar drag) → pause
+    }
+    // moving down inside the dead zone: keep the current state
     syncScrollBtn(dist);
   });
   $("btn-scroll-bottom").addEventListener("click", () => {
