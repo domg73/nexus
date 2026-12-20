@@ -9,7 +9,11 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { createAgentSession, SessionManager, DefaultResourceLoader, getAgentDir, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { marked } from "marked";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// export stylesheet (same look as the client-side chat export)
+const EXPORT_CSS = ':root{color-scheme:light}body{margin:0;background:#fafafa;color:#1a1a1a;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:780px;margin:0 auto;padding:32px 20px 64px}header{border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:22px}header h1{font-size:20px;margin:0 0 6px}header .meta{font-size:12.5px;color:#666}.msg{margin:0 0 22px}.msg .who{font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;margin-bottom:6px}.msg.user .who{color:#1a6ee0}.msg.assistant .who{color:#7a5bd6}.msg .body{white-space:pre-wrap;word-break:break-word}.msg .body p{margin:0 0 10px}.msg .body h1,.msg .body h2,.msg .body h3{margin:18px 0 8px;line-height:1.3}.msg .body ul,.msg .body ol{margin:0 0 10px;padding-left:22px}.msg .body li{margin:3px 0}.msg .body a{color:#1a6ee0}.msg .body code{background:#eee;border-radius:4px;padding:1px 5px;font:13.5px/1.5 ui-monospace,Consolas,monospace}.msg .body pre{background:#f0f0f0;border:1px solid #e2e2e2;border-radius:8px;padding:12px 14px;overflow-x:auto;margin:0 0 12px}.msg .body pre code{background:none;padding:0}.msg .body blockquote{border-left:3px solid #ccc;margin:0 0 10px;padding:2px 14px;color:#555}.msg .body table{border-collapse:collapse;margin:0 0 12px;max-width:100%;display:block;overflow-x:auto}.msg .body th,.msg .body td{border:1px solid #ccc;padding:5px 9px;text-align:left}.msg .body th{background:#f0f0f0}.msg .body img{max-width:100%;height:auto}.msg .body hr{border:none;border-top:1px solid #ddd;margin:16px 0}';
 
 // --- filesystem explorer helpers (cross-platform: win32 drives, posix home+/) ---
 function listFsRoots() {
@@ -1093,6 +1097,40 @@ function deriveSessionTitle(fp) {
   return "";
 }
 
+// One-shot LLM call that names a conversation from its opening exchange. The
+// main chat model can think, which would stall this tiny request, so reasoning
+// is switched off (enable_thinking:false + reasoning_effort:"none"); a hard
+// timeout guarantees it can never hold up the run that asked for it.
+async function aiTitle(conversation) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const resp = await fetch(LLM_BASE_URL + "/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + LLM_API_KEY },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: LLM_MODEL,
+        max_tokens: 60,
+        temperature: 0.3,
+        enable_thinking: false,
+        reasoning_effort: "none",
+        messages: [
+          { role: "system", content: "You name chat conversations. From the exchange, reply with ONLY the title: at most 6 words, in the same language as the exchange, no quotes, no markdown, no trailing punctuation." },
+          { role: "user", content: String(conversation || "").slice(0, 3000) },
+        ],
+      }),
+    });
+    if (!resp.ok) return "";
+    const j = await resp.json();
+    let title = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").trim();
+    title = title.split("\n")[0].trim().replace(/^["'«\s]+|["'»\s]+$/g, "").replace(/\s+/g, " ");
+    if (title.length > 60) title = title.slice(0, 60).trim();
+    return title;
+  } catch { return ""; }
+  finally { clearTimeout(timer); }
+}
+
 // ---------------- SSE helper ----------------
 function sse(res) {
   res.writeHead(200, {
@@ -1318,6 +1356,80 @@ if (req.method === "POST" && url.pathname === "/model/select") {
     } catch (e) { return json(500, { error: String(e.message || e) }); }
   }
 
+  // server-side HTML export of a pi session: the whole transcript is converted
+  // here (marked) and streamed chunk-by-chunk, so the browser only shows its
+  // native download bar — even a multi-MB session never freezes the page.
+  // Same parsing + per-message cap as /history. DOMPurify is browser-only, so we
+  // scrub script/style/iframe tags + inline handlers instead (the transcript is
+  // the user's own; this is belt-and-braces).
+  if (req.method === "GET" && url.pathname === "/export") {
+    const sp = url.searchParams.get("path") || "";
+    if (!sp) return json(400, { error: "missing path" });
+    const root = path.resolve(path.join(getAgentDir(), "sessions"));
+    const resolved = path.resolve(sp);
+    if (!resolved.startsWith(root + path.sep) || !resolved.endsWith(".jsonl")) return json(400, { error: "not a session file" });
+    try {
+      const lang = url.searchParams.get("lang") === "it" ? "it" : "en";
+      const L = lang === "it"
+        ? { you: "Tu", asst: "Assistant", meta: "Esportato da NEXUS chat" }
+        : { you: "You", asst: "Assistant", meta: "Exported from NEXUS chat" };
+      let title = "";
+      const msgs = [];
+      for (const ln of fs.readFileSync(resolved, "utf8").split("\n")) {
+        if (!ln.trim()) continue;
+        let ev; try { ev = JSON.parse(ln); } catch { continue; }
+        if (ev && ev.type === "session_info" && ev.name) { title = String(ev.name); continue; } // last one wins
+        const m = ev && ev.type === "message" ? ev.message : null;
+        if (m && (m.role === "user" || m.role === "assistant")) msgs.push(m);
+      }
+      if (!title) title = deriveSessionTitle(resolved) || path.basename(resolved).replace(/\.(jsonl?)$/, ""); // match the sidebar title
+      const textOf = (m) => {
+        const c = m.content;
+        if (typeof c === "string") return c;
+        if (Array.isArray(c)) return c.map((b) => (b && b.type === "text" ? b.text : "")).filter(Boolean).join("\n");
+        return "";
+      };
+      const mdNormalize = (text) => { // port of the client-side helper: fence safety
+        text = text.replace(/(^|[^\n])```([^\n`]*)\n/g, "$1\n```$2\n");
+        if (((text.match(/^```/gm) || []).length) % 2 === 1) text += "\n```";
+        return text;
+      };
+      const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+      const scrub = (html) => html
+        .replace(/<(script|style|iframe|object|embed)\b[\s\S]*?<\/\1\s*>/gi, "")
+        .replace(/<(script|style|iframe|object|embed)\b[^>]*>/gi, "")
+        .replace(/\son[a-z-]+\s*=\s*"[^"]*"/gi, "")
+        .replace(/\son[a-z-]+\s*=\s*'[^']*'/gi, "");
+      const now = new Date();
+      const file = (String(title).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 60) || "chat") + "-" + now.toISOString().slice(0, 10) + ".html";
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"" + file + "\"; filename*=UTF-8''" + encodeURIComponent(file),
+        "Cache-Control": "no-store",
+      });
+      res.write('<!doctype html>\n<html lang="' + lang + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(title) + '</title>\n<style>\n' + EXPORT_CSS + '\n</style>\n</head>\n<body>\n<main>\n<header>\n<h1>' + esc(title) + '</h1>\n<div class="meta">' + esc(L.meta) + " · " + esc(now.toLocaleString(lang === "it" ? "it-IT" : "en-GB")) + '</div>\n</header>\n');
+      let sent = 0;
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i];
+        let t = textOf(m).trim();
+        if (m.role === "user") t = t.replace(/\n\nCurrent date:[^\n]*\n?/g, "").trim(); // strip the injected date line
+        if (t.length > 30000) t = t.slice(0, 30000) + " …"; // same per-message cap as /history
+        if (!t) continue;
+        let body;
+        try { body = scrub(marked.parse(mdNormalize(t))); }
+        catch { body = esc(t).replace(/\n/g, "<br>"); }
+        res.write('<section class="msg ' + esc(m.role) + '"><div class="who">' + esc(m.role === "user" ? L.you : L.asst) + '</div><div class="body">' + body + "</section>\n");
+        sent++;
+        if ((sent & 63) === 0) await new Promise((r) => setImmediate(r)); // let the event loop breathe on huge sessions
+      }
+      res.end("</main>\n</body>\n</html>");
+    } catch (e) {
+      if (!res.headersSent) return json(500, { error: String(e.message || e) });
+      try { res.end(); } catch {}
+    }
+    return;
+  }
+
   // seed/replace the in-memory chat session's conversation from the client.
   // chat conversations live in the browser (localStorage); when one is opened
   // the server session is reset (/new) and ONLY that conversation is re-injected
@@ -1370,11 +1482,48 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         cwd: PROJECT_CWD,
         currentId,
         sessions: (list || []).slice(0, 12).map((s) => ({
-          id: s.id, path: s.path, title: s.title || (s.path ? deriveSessionTitle(s.path) : ""),
+          id: s.id, path: s.path, title: s.name || (s.path ? deriveSessionTitle(s.path) : ""),
           modified: s.modified ? new Date(s.modified).toISOString() : "",
         })),
       });
     } catch (e) { return json(500, { error: String(e.message || e) }); }
+  }
+
+  // one-shot conversation title: the chat UI calls this after the first reply
+  // to replace the first-message placeholder with a context-aware name
+  if (req.method === "POST" && url.pathname === "/title") {
+    let body = ""; req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      let text = "";
+      try { text = String((JSON.parse(body || "{}").text) || ""); } catch {}
+      const title = text.trim() ? await aiTitle(text) : "";
+      json(200, { title });
+    });
+    return;
+  }
+
+  // rename a pi session: append a session_info entry with the new display name.
+  // session_info is metadata (never enters the LLM context) and listAll/getSessionName
+  // read the latest entry, so appending is enough to rename. Same path guard as /session/delete.
+  if (req.method === "POST" && url.pathname === "/session/rename") {
+    let body = ""; req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      let parsed;
+      try { parsed = JSON.parse(body || "{}"); } catch (e) { return json(400, { error: "bad json: " + e.message }); }
+      const sp = parsed.path ? String(parsed.path) : "";
+      const title = parsed.title ? String(parsed.title).replace(/[\r\n]+/g, " ").trim() : "";
+      if (!sp) return json(400, { error: "missing path" });
+      if (!title) return json(400, { error: "missing title" });
+      const root = path.resolve(path.join(getAgentDir(), "sessions"));
+      const resolved = path.resolve(sp);
+      if (!resolved.startsWith(root + path.sep) || !resolved.endsWith(".jsonl")) return json(400, { error: "not a session file" });
+      try {
+        const sm = SessionManager.open(resolved);
+        sm.appendSessionInfo(title);
+        return json(200, { ok: true, title });
+      } catch (e) { return json(500, { error: String(e.message || e) }); }
+    });
+    return;
   }
 
   // delete a pi session file (only the conversation file; its project folder stays)
@@ -1898,6 +2047,19 @@ if (req.method === "POST" && url.pathname === "/model/select") {
 
         const answer = session.getLastAssistantText() || full;
         const ms = Date.now() - t0;
+
+        // first-turn auto-title (pi mode): name the session from its opening
+        // exchange, once. getSessionName() is the gate — a session that already
+        // carries a name is never renamed, even if the topic shifts later on.
+        if (mode === "pi") {
+          try {
+            const sm = session.sessionManager;
+            if (sm && typeof sm.getSessionName === "function" && !sm.getSessionName()) {
+              const autoT = await aiTitle("User: " + uText + "\nAssistant: " + answer);
+              if (autoT) { sm.appendSessionInfo(autoT); emitRun("title", { title: autoT }); }
+            }
+          } catch {}
+        }
 
         let outTokens = 0;
         for (let i = session.state.messages.length - 1; i >= 0; i--) {

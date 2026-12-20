@@ -54,17 +54,26 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .btn-new-chat:active{transform:scale(.98)}
 .conv-list{flex:1;overflow-y:auto;padding:8px}
 .conv-group-label{font-size:11px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.8px;padding:10px 10px 6px}
-.conv-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;color:var(--text-dim);margin-bottom:2px;transition:background .12s;position:relative}
-.conv-item:hover{background:var(--bg-hover)}
-.conv-item.active{background:var(--accent-soft);color:var(--text)}
+.conv-item{--ci-bg:transparent;display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;cursor:pointer;color:var(--text-dim);margin-bottom:2px;transition:background .12s;position:relative}
+.conv-item:hover{--ci-bg:var(--bg-hover);background:var(--ci-bg)}
+.conv-item.active{--ci-bg:var(--accent-soft);background:var(--ci-bg);color:var(--text)}
 .conv-item-icon{flex:none;opacity:.7;display:flex}
 .conv-item-title{flex:1;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.conv-del,.conv-dl{flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-faint);padding:4px;border-radius:6px;opacity:0;transition:opacity .12s,background .12s,color .12s}
-.conv-item:hover .conv-del,.conv-item:hover .conv-dl{opacity:1}
+.conv-actions{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;opacity:0;transition:opacity .12s;padding:2px 4px 2px 30px}
+.conv-item:hover .conv-actions{opacity:1}
+/* fade the title under the icons with a MASK (not an overlay gradient): the overlay
+   double-layered the semi-transparent --ci-bg on active rows (accent-soft) and showed a
+   solid block; a mask fades the title text itself, so it works on any row bg/theme. The
+   fade zone (100px->70px from the right) sits just left of the icons (~66px wide). */
+.conv-item:hover .conv-item-title{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 100px),transparent calc(100% - 70px));mask-image:linear-gradient(to right,#000 calc(100% - 100px),transparent calc(100% - 70px))}
+/* rename in corso: le icone non devono cavalcare l'input */
+.conv-item.renaming .conv-actions{display:none}
+.conv-del,.conv-dl,.conv-edit{flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-faint);padding:4px;border-radius:6px;transition:background .12s,color .12s}
 .conv-del:hover{background:var(--bg-hover);color:var(--danger)}
-.conv-dl:hover{background:var(--bg-hover);color:var(--text)}
-/* no hover on touch: keep the delete affordance visible on mobile/touch instead of hover-gated */
-@media (hover:none),(pointer:coarse),(max-width:820px){.conv-del,.conv-dl{opacity:1}}
+.conv-dl:hover,.conv-edit:hover{background:var(--bg-hover);color:var(--text)}
+.conv-rename-input{flex:1;min-width:0;font-size:13px;font-family:inherit;color:var(--text);background:transparent;border:1px solid var(--accent);border-radius:5px;padding:1px 6px;outline:none}
+/* no hover on touch: keep the actions visible on mobile/touch instead of hover-gated */
+@media (hover:none),(pointer:coarse),(max-width:820px){.conv-actions{opacity:1}.conv-item-title{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 100px),transparent calc(100% - 70px));mask-image:linear-gradient(to right,#000 calc(100% - 100px),transparent calc(100% - 70px))}}
 .sidebar-footer{border-top:1px solid var(--border);padding:10px;display:flex;gap:8px}
 .sidebar-footer button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:9px;border-radius:10px;font-size:13px;color:var(--text-dim);transition:background .12s,color .12s}
 .sidebar-footer button:hover{background:var(--bg-hover);color:var(--text)}
@@ -662,7 +671,7 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
    The version updates on its own in the brand (topbar) and in the About modal;
    it is not scattered through the markup, so it is easy to find and change.
    ========================================================================== */
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.0.1";
 // the version lives only here: inject it into the brand (topbar) and the About modal
 {
   const v = "v" + APP_VERSION;
@@ -723,7 +732,7 @@ const TRANSLATIONS = {
     no_shares: "Nessuna condivisione attiva", share_expires: "scade", share_copy: "copia",
     shares_title: "Condivisioni", pi_project: "Progetto", pi_project_current: "Attuale", new_project: "+ Nuovo progetto…",  explorer_root: "Vai a…", explorer_title: "Nuovo progetto", explorer_up: "Cartella superiore", explorer_newname: "Nome della nuova cartella…", explorer_create: "Crea cartella", explorer_select: "Usa questa cartella", explorer_empty: "Cartella vuota",
     mute: "Voce", attach: "Allega file", set_sync: "Testo e voce", sync_sync: "Sincronizzato — il testo appare mentre viene letto", sync_fast: "Veloce — il testo scorre subito",
-    export_chat: "Scarica chat in HTML", you: "Tu", exported_from: "Esportata da NEXUS",
+    export_chat: "Scarica chat in HTML", rename: "Rinomina", you: "Tu", exported_from: "Esportata da NEXUS",
   },
   en: {
 
@@ -774,7 +783,7 @@ const TRANSLATIONS = {
     no_shares: "No active shares", share_expires: "expires", share_copy: "copy",
     shares_title: "Shares", pi_project: "Project", pi_project_current: "Current", new_project: "+ New project…",  explorer_root: "Go to…", explorer_title: "New project", explorer_up: "Parent folder", explorer_newname: "New folder name…", explorer_create: "Create folder", explorer_select: "Use this folder", explorer_empty: "Empty folder",
     mute: "Voice", attach: "Attach file", set_sync: "Text & voice", sync_sync: "Synced — text appears as it is spoken", sync_fast: "Fast — text streams immediately",
-    export_chat: "Download chat as HTML", you: "You", exported_from: "Exported from NEXUS",
+    export_chat: "Download chat as HTML", rename: "Rename", you: "You", exported_from: "Exported from NEXUS",
   }
 };
 let lang = "it";
@@ -1616,6 +1625,9 @@ async function send(text){
           ctx = " · ctx " + fmtK(j.ctx.tokens) + "/" + fmtK(j.ctx.contextWindow) + (j.ctx.percent != null ? " (" + Math.round(j.ctx.percent) + "%)" : "");
         }
         metaStats = secs + " s" + rate + (j.tokens ? " · " + j.tokens + " tok" : "") + ctx;
+      } else if (sseEvent === "title") {
+        // pi mode: the server named the session on its first turn — refresh the sidebar
+        if (state.mode === "pi") loadSessions();
       } else if (sseEvent === "error") {
         const err = document.createElement("div"); err.className = "errline"; err.textContent = t("err") + (j.message || "");
         assistant.row.parentNode.insertBefore(err, assistant.row.nextSibling);
@@ -1626,6 +1638,7 @@ async function send(text){
     if (syncRun) await syncRun.finish();
     if (!syncRun && segText) renderMd(turn.textEl(), segText); // final paint of the last segment
     if (state.mode === "chat" && content) appendToChat("assistant", content);
+    if (state.mode === "chat" && content) autoTitleChat(content);
     // meta row (stats + copy): in sync mode finish() above already waited for the
     // voice, so the text is complete here; in fast mode the text has streamed fully
     if (metaStats !== null) {
@@ -2029,6 +2042,30 @@ function appendToChat(role, text){
   const i = chats.indexOf(cur); if (i > 0) { chats.splice(i, 1); chats.unshift(cur); }
   saveChats(chats);
 }
+// First-exchange auto-title (chat mode): once the opening Q&A lands, ask the
+// server for a context-aware name and store it on the chat. The `titled` flag
+// makes it happen exactly once — the conversation is never renamed afterwards.
+async function autoTitleChat(assistantText){
+  try {
+    if (state.mode !== "chat" || !state.currentChatId || !assistantText) return;
+    const chats = loadChats();
+    const cur = chats.find((c) => c.id === state.currentChatId);
+    if (!cur || cur.titled || (cur.messages || []).length < 4) return; // wait for two full exchanges (real topic, not a trivial opener), then name once
+    const conv = (cur.messages || []).map((m) => { const s = String(m.text || "").replace(/\s+/g, " ").trim(); return (m.role === "user" ? "User: " : "Assistant: ") + (s.length > 700 ? s.slice(0, 700) + "…" : s); }).join("\n");
+    const r = await fetch("/title", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: conv }) });
+    if (!r.ok) return;
+    const j = await r.json();
+    const title = String(j.title || "").trim();
+    if (!title) return;
+    const cs = loadChats();
+    const c2 = cs.find((c) => c.id === cur.id);
+    if (!c2 || c2.titled) return; // never rename twice
+    c2.title = title;
+    c2.titled = true;
+    saveChats(cs);
+    renderSidebar(); // refreshes both the chat list and the topbar title
+  } catch {}
+}
 function deleteChat(id){
   tcReset();
   saveChats(loadChats().filter((c) => c.id !== id));
@@ -2046,15 +2083,101 @@ function renderChatList(){
     html += '<div class="conv-item' + active + '" data-chat="' + escapeHtml(c.id) + '" title="' + escapeHtml(c.title) + '">' +
       '<span class="conv-item-icon">' + ICONS.chat + '</span>' +
       '<span class="conv-item-title">' + escapeHtml(c.title) + '</span>' +
+      '<div class="conv-actions">' +
+      '<button class="conv-edit" data-edit="' + escapeHtml(c.id) + '" title="' + t("rename") + '" aria-label="' + t("rename") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>' +
       '<button class="conv-dl" data-cdl="' + escapeHtml(c.id) + '" title="' + t("export_chat") + '" aria-label="' + t("export_chat") + '">' + ICONS.download + '</button>' +
-      '<button class="conv-del" data-del="' + escapeHtml(c.id) + '" title="' + t("delete") + '" aria-label="' + t("delete") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div>';
+      '<button class="conv-del" data-del="' + escapeHtml(c.id) + '" title="' + t("delete") + '" aria-label="' + t("delete") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>' +
+      '</div></div>';
   }
   list.innerHTML = html;
+}
+/* manual rename: pencil button swaps the title for an inline input. Enter/blur
+   saves, Esc cancels. Saving sets titled=true so the one-shot auto-title never
+   overwrites a deliberate manual name. */
+function startRenameChat(id){
+  const item = $("conv-list").querySelector('.conv-item[data-chat="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+  if (!item) return;
+  const titleEl = item.querySelector(".conv-item-title");
+  const cur = loadChats().find((c) => c.id === id);
+  if (!titleEl || !cur) return;
+  item.classList.add("renaming");
+  const input = document.createElement("input");
+  input.className = "conv-rename-input";
+  input.type = "text";
+  input.value = cur.title || "";
+  input.maxLength = 80;
+  input.addEventListener("click", (e) => e.stopPropagation());
+  titleEl.replaceWith(input);
+  /* defer focus one tick so the browser can't re-focus the pencil button after
+     our click handler and instantly blur (which would close the editor) */
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+  let done = false;
+  const finish = (save) => {
+    if (done) return; done = true;
+    item.classList.remove("renaming");
+    if (save) {
+      const v = input.value.trim();
+      if (v && v !== cur.title) {
+        const cs = loadChats();
+        const c2 = cs.find((c) => c.id === id);
+        if (c2) { c2.title = v; c2.titled = true; saveChats(cs); }
+      }
+    }
+    renderSidebar();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+/* manual rename for a pi session: same inline editor as chat, but the new name is
+   persisted server-side (POST /session/rename appends a session_info entry) and the
+   list is refreshed from the server. Cancel reloads too, restoring the old name. */
+function startRenamePiSession(itemEl, path, currentTitle){
+  const titleEl = itemEl.querySelector(".conv-item-title");
+  if (!titleEl) return;
+  itemEl.classList.add("renaming");
+  const input = document.createElement("input");
+  input.className = "conv-rename-input";
+  input.type = "text";
+  input.value = currentTitle || "";
+  input.maxLength = 80;
+  input.addEventListener("click", (e) => e.stopPropagation());
+  titleEl.replaceWith(input);
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+  let done = false;
+  const finish = async (doSave) => {
+    if (done) return; done = true;
+    itemEl.classList.remove("renaming");
+    const v = input.value.trim();
+    if (doSave && v && v !== currentTitle) {
+      try { await fetch("/session/rename", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, title: v }) }); } catch {}
+    }
+    await loadSessions();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
 }
 /* --- export a saved chat as a standalone HTML transcript. Text only: the
        chat store never held thinking/tool calls and /history serves only
        text blocks, so the export is clean by construction --- */
 const EXPORT_CSS = ':root{color-scheme:light}body{margin:0;background:#fafafa;color:#1a1a1a;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:780px;margin:0 auto;padding:32px 20px 64px}header{border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:22px}header h1{font-size:20px;margin:0 0 6px}header .meta{font-size:12.5px;color:#666}.msg{margin:0 0 22px}.msg .who{font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;margin-bottom:6px}.msg.user .who{color:#1a6ee0}.msg.assistant .who{color:#555}.msg .body p{margin:0 0 10px}.msg .body pre{background:#f0f0f2;border:1px solid #ddd;border-radius:8px;padding:12px;overflow-x:auto;font-size:13.5px}.msg .body code{font-family:ui-monospace,Consolas,monospace}.msg .body h1,.msg .body h2,.msg .body h3{margin:14px 0 8px}.msg .body ul,.msg .body ol{padding-left:22px}a{color:#1a6ee0}.msg .body img{max-width:min(100%,480px);max-height:320px;object-fit:contain;border:1px solid #ddd;border-radius:8px}';
+/* pi session export is server-side now (GET /export streams the finished HTML):
+   the anchor click just hands the URL to the browser, which shows its native
+   download bar. No conversion in the tab → huge sessions can't freeze the page. */
+function downloadPiExport(p){
+  const a = document.createElement("a");
+  a.href = "/export?path=" + encodeURIComponent(p) + "&lang=" + encodeURIComponent(document.documentElement.lang || "it");
+  a.download = ""; // same-origin: forces download semantics, page never navigates
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 async function exportChatHtml(id, mode, stitle){
   let title = "", messages = [];
   if (mode === "chat") {
@@ -2255,8 +2378,11 @@ async function loadSessions(){
       html += '<div class="conv-item' + active + '" data-session="' + escapeHtml(s.path || s.id) + '" title="' + escapeHtml(title) + '">' +
         '<span class="conv-item-icon">' + ICONS.chat + '</span>' +
         '<span class="conv-item-title">' + escapeHtml(title) + (when ? '<span class="conv-when">' + when + '</span>' : "") + '</span>' +
+        '<div class="conv-actions">' +
+        '<button class="conv-edit" data-pedit="' + escapeHtml(s.path || s.id) + '" data-ptitle="' + escapeHtml(title) + '" title="' + t("rename") + '" aria-label="' + t("rename") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>' +
         '<button class="conv-dl" data-sdl="' + escapeHtml(s.path || s.id) + '" data-stitle="' + escapeHtml(title) + '" title="' + t("export_chat") + '" aria-label="' + t("export_chat") + '">' + ICONS.download + '</button>' +
-        '<button class="conv-del" data-sdel="' + escapeHtml(s.path || s.id) + '" title="' + t("delete") + '" aria-label="' + t("delete") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></div>';
+        '<button class="conv-del" data-sdel="' + escapeHtml(s.path || s.id) + '" title="' + t("delete") + '" aria-label="' + t("delete") + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>' +
+        '</div></div>';
     }
     list.innerHTML = html;
   } catch { if (state.mode === "pi") list.innerHTML = '<div class="conv-group-label">' + t("sessions") + '</div><div class="conv-empty">' + t("load_failed") + '</div>'; }
@@ -2593,6 +2719,7 @@ function bindEvents(){
   $("explorer-select").addEventListener("click", explorerSelect);
   $("mode-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
   $("conv-list").addEventListener("click", async (e) => {
+    if (e.target.closest(".conv-rename-input")) return; // click dentro l'input di rinomina: non selectare/riaprire
     const del = e.target.closest("[data-del]");
     if (del) { if (confirm(t("confirm_delete"))) deleteChat(del.dataset.del); return; }
     const sdel = e.target.closest("[data-sdel]");
@@ -2600,7 +2727,11 @@ function bindEvents(){
     const cdl = e.target.closest("[data-cdl]");
     if (cdl) { await exportChatHtml(cdl.dataset.cdl, "chat"); return; }
     const sdl = e.target.closest("[data-sdl]");
-    if (sdl) { await exportChatHtml(sdl.dataset.sdl, "pi", sdl.dataset.stitle); return; }
+    if (sdl) { downloadPiExport(sdl.dataset.sdl); return; }
+    const editBtn = e.target.closest("[data-edit]");
+    if (editBtn) { startRenameChat(editBtn.dataset.edit); return; }
+    const peditBtn = e.target.closest("[data-pedit]");
+    if (peditBtn) { startRenamePiSession(peditBtn.closest(".conv-item"), peditBtn.dataset.pedit, peditBtn.dataset.ptitle); return; }
     const chatItem = e.target.closest("[data-chat]");
     if (chatItem) { await openChat(chatItem.dataset.chat); return; }
     const item = e.target.closest("[data-session]");
