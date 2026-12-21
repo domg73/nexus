@@ -272,6 +272,7 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
 .codebox-copy:hover{background:var(--bg-hover);color:var(--text)}
 .codebox pre{padding:14px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:1.6;margin:0}
 .codebox pre code{background:none;border:none;padding:0}
+.codebox pre code.hljs{background:transparent;padding:0}
 
 /* ---------- 9) agent cards (thinking / tool / search / warn) ---------- */
 .chat-think{align-self:stretch;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;margin:4px 0;overflow:hidden}
@@ -642,6 +643,7 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
       <p class="lic-tp"><a href="https://github.com/markedjs/marked" target="_blank" rel="noopener">marked</a> &mdash; MIT</p>
       <p class="lic-tp"><a href="https://github.com/cure53/DOMPurify" target="_blank" rel="noopener">DOMPurify</a> &mdash; Apache-2.0 / MPL-2.0</p>
       <p class="lic-tp"><a href="https://github.com/KaTeX/KaTeX" target="_blank" rel="noopener">KaTeX</a> &mdash; MIT</p>
+      <p class="lic-tp"><a href="https://github.com/highlightjs/highlight.js" target="_blank" rel="noopener">highlight.js</a> &mdash; BSD-3-Clause</p>
       <p class="lic-tp"><a href="https://github.com/MithrilMan/teacher-in-the-loop" target="_blank" rel="noopener">teacher-in-the-loop (titl)</a> &mdash; Apache-2.0</p>
       <p class="lic-tp"><a href="https://github.com/espeak-ng/espeak-ng" target="_blank" rel="noopener">eSpeak NG / phonemizer-fork</a> &mdash; GNU GPL v3.0</p>
       <p class="lic-tp"><a href="https://github.com/hexgrad/misaki" target="_blank" rel="noopener">Misaki</a> &mdash; Apache-2.0</p>
@@ -658,6 +660,10 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
 <script src="/vendor.js"></script>
 <link rel="stylesheet" href="/vendor/katex/katex.min.css">
 <script src="/vendor/katex/katex.min.js"></script>
+<!-- syntax highlighting (vendored highlight.js 11.13.0): GitHub light/dark, one active at a time -->
+<script src="/vendor/highlight/highlight.min.js"></script>
+<link id="hljs-css-light" rel="stylesheet" href="/vendor/highlight/github.css" disabled>
+<link id="hljs-css-dark" rel="stylesheet" href="/vendor/highlight/github-dark.css">
 <script>
 'use strict';
 /* ==========================================================================
@@ -671,7 +677,7 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
    The version updates on its own in the brand (topbar) and in the About modal;
    it is not scattered through the markup, so it is easy to find and change.
    ========================================================================== */
-const APP_VERSION = "1.0.1";
+const APP_VERSION = "1.0.2";
 // the version lives only here: inject it into the brand (topbar) and the About modal
 {
   const v = "v" + APP_VERSION;
@@ -1147,7 +1153,10 @@ function renderMd(el, text){
   el.querySelectorAll("pre").forEach((pre) => {
     if (pre.parentElement && pre.parentElement.classList.contains("codebox")) return;
     const code = pre.querySelector("code");
-    const langName = (code && ((code.className.match(/language-([\w+-]+)/) || [])[1])) || t("code");
+    const langMatch = code && code.className.match(/language-([\w+-]+)/);
+    const langName = (langMatch && langMatch[1]) || t("code");
+    // evidenzia SOLO i blocchi con linguaggio dichiarato; senza → testo monocromo (niente auto-detect)
+    if (code && langMatch && window.hljs) { try { hljs.highlightElement(code); } catch (e) {} }
     const box = document.createElement("div"); box.className = "codebox";
     const head = document.createElement("div"); head.className = "codebox-head";
     const lab = document.createElement("span"); lab.className = "codebox-lang"; lab.textContent = langName;
@@ -2520,6 +2529,11 @@ function escapeHtml(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&
 function applyTheme(){
   const theme = document.documentElement.getAttribute("data-theme");
   $("theme-icon").innerHTML = theme === "dark" ? ICONS.sun : ICONS.moon;
+  // keep the syntax-highlight palette in sync with the app theme (GitHub light/dark)
+  const dark = theme !== "light";
+  const hl = document.getElementById("hljs-css-light"), hd = document.getElementById("hljs-css-dark");
+  if (hl) hl.disabled = dark;
+  if (hd) hd.disabled = !dark;
 }
 function updateMuteIcon(){ $("mute-icon").innerHTML = muted ? ICONS.speakerOff : ICONS.speakerOn; document.body.classList.toggle("voice-off", muted); }
 function setTheme(theme){

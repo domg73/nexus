@@ -9,6 +9,7 @@ NEXUS relies on the following open-source components. Each remains under its own
 - [marked](https://github.com/markedjs/marked) — MIT
 - [DOMPurify](https://github.com/cure53/DOMPurify) — Apache-2.0 OR MPL-2.0
 - [KaTeX](https://github.com/KaTeX/KaTeX) — MIT
+- [highlight.js](https://github.com/highlightjs/highlight.js) — BSD-3-Clause
 - [teacher-in-the-loop (titl)](https://github.com/MithrilMan/teacher-in-the-loop) — Apache-2.0
 - [Misaki](https://github.com/hexgrad/misaki) — Apache-2.0
 - [eSpeak NG](https://github.com/espeak-ng/espeak-ng) / phonemizer-fork — GNU GPL v3.0-or-later
