@@ -43,7 +43,7 @@ So in chat mode the in-memory session on the server is only the scratch context 
 ## Setup (portable)
 
 1. Copy **all files listed in Files** below into a folder.
-2. Double-click `setup.bat`: it creates the `venv`, installs `edge-tts` plus the optional local engine `teacher-in-the-loop` (Teacher in the Loop) and the npm dependency — **always the latest SDK** (re-run `setup.bat` anytime to refresh it, or delete `node_modules` first) — and, if `config.json` is missing, generates it interactively (defaults shown, changeable on the spot: port / llm / voice / public host; `pi.tools` is **not** asked — safety gate, see below).
+2. Double-click `setup.bat`: it creates the `venv`, installs `edge-tts` plus the optional local engine `teacher-in-the-loop` (Teacher in the Loop) and the npm dependency — **always the latest SDK** (re-run `setup.bat` anytime to refresh it, or delete `node_modules` first) — and, if `config.json` is missing, generates it interactively (defaults shown, changeable on the spot: port / llm / public host / bind address; `pi.tools` is **not** asked — safety gate, see below).
 3. Double-click `run.bat`, then open http://localhost:8765.
 
 **Linux / WSL:** use `setup.sh` / `run.sh` instead of the `.bat` pair. Freshly copied or unzipped scripts often lose the executable bit — restore it first with `chmod +x setup.sh run.sh` (no `sudo` needed for your own files; add it only on *Permission denied*), then run `./setup.sh` and `./run.sh`.
@@ -55,10 +55,12 @@ To customize in advance, prepare `config.json` yourself before the setup (see be
 | Field | Meaning |
 |---|---|
 | `port` | HTTP port of the chat UI (default 8765) |
+| `host` | Bind address of the server (default `127.0.0.1` — loopback only). Set `0.0.0.0` to expose it on the LAN; the setup prompt asks for it |
 | `publicHost` | Optional: hostname (port included if needed) used in artifact links instead of `localhost:PORT` — e.g. `nexus.lan:8765` or a domain behind a reverse proxy |
 | `llm.baseUrl` | Endpoint of the llama.cpp-compatible backend, e.g. `http://127.0.0.1:9931/v1` |
 | `llm.model` | Optional: model id to use. If omitted, the app follows whatever the backend reports as loaded. When the proxy lets the client choose (router mode), the picker in ⚙️ settings → Model selects the model explicitly and persists it here (sticky: the background poll never swaps away from a pinned model) |
 | `llm.apiKey` | API key (use `local` for local servers) |
+| `exa.apiKey` | Optional: your own Exa API key for web search — uses your account's plan instead of the anonymous per-IP tier (empty by default; on 402/429 the app falls back to the anonymous tier automatically) |
 | `tts.voicePrefixes` | Voice families shown in the picker (default: Italian, UK English, US English) |
 | `python` | Optional: force a specific Python interpreter (default: `venv` if present) |
 | `pi.cwd` | Optional: project folder for pi mode (default: the chat folder) |
