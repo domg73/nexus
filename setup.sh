@@ -69,9 +69,11 @@ else
   read -rp "  LLM baseUrl [http://127.0.0.1:9931/v1]: " CFG_URL; CFG_URL=${CFG_URL:-http://127.0.0.1:9931/v1}
   read -rp "  API key [local]: " CFG_KEY; CFG_KEY=${CFG_KEY:-local}
   read -rp "  Public host for artifact links, optional [empty = localhost:port]: " CFG_HOST
+  read -rp "  Bind address, 0.0.0.0 for LAN [127.0.0.1]: " CFG_BIND_HOST; CFG_BIND_HOST=${CFG_BIND_HOST:-127.0.0.1}
   cat > config.json << EOF
 {
   "port": $CFG_PORT,
+  "host": "$CFG_BIND_HOST",
   "publicHost": "$CFG_HOST",
   "historyMessages": 24,
   "llm": {
@@ -90,12 +92,17 @@ else
     "enabled": false,
     "defaultTtlH": 168,
     "maxTtlH": 720
+  },
+  "exa": {
+    "apiKey": ""
   }
 }
 EOF
   echo "  config.json created - edit it anytime to change settings."
   echo "  NOTE: pi.tools stays false (safety): the agent file tools"
   echo "  (write/edit/bash/...) are enabled ONLY by editing config.json manually."
+  echo "  NOTE: exa.apiKey is empty by default - fill it in config.json to"
+  echo "  use your own Exa plan (without it, searches run on the anonymous tier)."
 fi
 
 echo

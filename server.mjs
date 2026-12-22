@@ -57,6 +57,10 @@ const config = fs.existsSync(CONFIG_PATH)
 // NEXUS_PORT overrides the config port (lets a test instance run on a spare
 // port without touching the config or the server the user runs)
 const PORT = Number(process.env.NEXUS_PORT) || config.port || 8765;
+// Bind address: default is loopback only (127.0.0.1). Binding to 0.0.0.0
+// (LAN/public) must be explicit in config.json ("host"), or via NEXUS_HOST
+// for a one-off test run.
+const HOST = process.env.NEXUS_HOST || config.host || "127.0.0.1";
 // how many history messages the UI shows when loading a saved conversation or
 // pi session (config: historyMessages, default 24). The model-context carry
 // and re-seed keep their own caps and are intentionally not linked to this.
@@ -194,8 +198,13 @@ let modelRuntime = await ModelRuntime.create({ modelsPath: path.join(__dirname, 
 let model = modelRuntime.getModel(PROVIDER_ID, modelInfo.id);
 if (!model) throw new Error(`Model not available: ${PROVIDER_ID}/${modelInfo.id}`);
 
-// ---------------- web search: Exa keyless MCP (same endpoint the proxy uses) ----------------
-const EXA_MCP_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa";
+// ---------------- web search: Exa MCP (keyless free tier, or own key from config.json) ----------------
+// Without a key the hosted MCP runs on a small anonymous per-IP rate limit.
+// With exa.apiKey in config.json the search uses that account's plan instead
+// (free Starter plan: $10 credits/month, 10 QPS).
+const EXA_KEY = (config.exa && config.exa.apiKey) || "";
+const EXA_BASE_URL = "https://mcp.exa.ai/mcp?tools=web_search_exa";
+const EXA_MCP_URL = EXA_KEY ? EXA_BASE_URL + "&exaApiKey=" + encodeURIComponent(EXA_KEY) : EXA_BASE_URL;
 
 function extractJsonPayloads(body) {
   try { return [JSON.parse(body)]; } catch {}
@@ -208,8 +217,8 @@ function extractJsonPayloads(body) {
   return out;
 }
 
-async function exaSearch(query, numResults, signal) {
-  const resp = await fetch(EXA_MCP_URL, {
+async function exaCall(url, query, numResults, signal) {
+  const resp = await fetch(url, {
     method: "POST",
     signal,
     headers: {
@@ -222,7 +231,10 @@ async function exaSearch(query, numResults, signal) {
       params: { name: "web_search_exa", arguments: { query, numResults } },
     }),
   });
-  const body = await resp.text();
+  return resp;
+}
+
+function parseExaBody(resp, body) {
   if (!resp.ok) throw new Error(`Exa returned ${resp.status}: ${body.slice(0, 200)}`);
   for (const j of extractJsonPayloads(body)) {
     const t = j?.result?.content?.[0]?.text;
@@ -230,6 +242,22 @@ async function exaSearch(query, numResults, signal) {
     if (j?.error?.message) throw new Error(String(j.error.message));
   }
   throw new Error(`No result in Exa response: ${body.slice(0, 200)}`);
+}
+
+async function exaSearch(query, numResults, signal) {
+  const call = async (url) => {
+    const resp = await exaCall(url, query, numResults, signal);
+    const body = await resp.text();
+    return { resp, body };
+  };
+  let { resp, body } = await call(EXA_MCP_URL);
+  // Credits exhausted (402) or rate-limited (429) with the key: fall back to
+  // the anonymous per-IP allowance until the monthly credits reset.
+  if (EXA_KEY && (resp.status === 402 || resp.status === 429)) {
+    console.log(`[exa] key rejected (${resp.status}), falling back to anonymous search`);
+    ({ resp, body } = await call(EXA_BASE_URL));
+  }
+  return parseExaBody(resp, body);
 }
 
 let lastSearch = null; // {query, urls} of the last search (for the UI)
@@ -348,8 +376,7 @@ const SYSTEM_PROMPT =
   "You are in a chat with the user (voice experiment): conversational and helpful. " +
   "You may use markdown (lists, bold, code blocks): it will be rendered. " +
   "When writing mathematical expressions use LaTeX: inline math as $...$, display math as $$...$$; the UI renders them as formulas. " +
-  "If the answer is short, write the way you would speak: the text is also read by a TTS. " +
-  "Use the web_search tool when up-to-date information or something you do not know is needed.";
+  "If the answer is short, write the way you would speak: the text is also read by a TTS.";
 
 // agent-loop rule (both modes): a turn must end with the final answer, never with an
 // announcement of a pending action — otherwise the model closes the turn
@@ -386,11 +413,26 @@ function nexusPiLayer() {
     "you by voice and text: your replies are read aloud by TTS and rendered as markdown " +
     "(lists, bold, code blocks), so keep them conversational, helpful and concise. Use LaTeX " +
     "for math (inline $...$, display $$...$$); the UI renders formulas. If the answer is " +
-    "short, write the way you would speak. Use the web_search tool when up-to-date " +
-    "information or something you do not know is needed.";
+    "short, write the way you would speak.";
+}
+
+// Web-search rule, injected per turn (never baked into the system prompt): the
+// toggle can change mid-session, and the model must use web_search ONLY when
+// it is actually available — otherwise it should say it has no web access.
+function webSearchRule() {
+  return webSearchOn
+    ? "Use the web_search tool when up-to-date information or something you do not know is needed."
+    : "Web search is currently disabled in the app settings: do not attempt web searches or call web_search, and do not work around it with any other network access (curl, wget, fetch, http, a browser or a shell command) — the web is off. If the user asks for current information you cannot verify, answer that you have no web access right now.";
 }
 
 let session = null;
+// Language carried across turns of the conversation. Short or ambiguous
+// replies ("no", "ok", "sì", "yes") carry no reliable signal — "no" is a
+// valid stopword in both languages — so they inherit the last confident
+// language instead of flipping the conversation. Reset on a new session.
+// NB: declared here (before newSession runs at startup) — a `let` further
+// down would throw a TDZ error when newSession assigns it.
+let lastLang = "it";
 let unsubscribe = null;
 // run state: a session.prompt() is in flight. subs = live SSE subscribers
 // (the open /chat connection); done = finished (also gates a concurrent
@@ -594,12 +636,16 @@ function makeLoader(mode_) {
 }
 
 function activeTools() {
-  const names = toolsOn ? ["web_search", "bash", "read", "write", "edit", "grep", "ls"] : ["web_search"];
+  // web_search follows the UI toggle (webSearchOn), builtins follow pi.tools
+  const names = [];
+  if (webSearchOn) names.push("web_search");
+  if (toolsOn) names.push("bash", "read", "write", "edit", "grep", "ls");
   try { session.setActiveToolsByName(names); } catch {}
 }
 
 async function newSession(mode_, sessionPath, fresh) {
   if (session) { if (unsubscribe) unsubscribe(); session.dispose(); session = null; }
+  lastLang = "it"; // new conversation: start from the app default language
   const cwd = mode_ === "pi" ? PROJECT_CWD : __dirname;
   const sm = mode_ === "pi"
     ? (sessionPath ? SessionManager.open(sessionPath)
@@ -840,6 +886,19 @@ process.on("SIGINT", () => { killWorker(); killAsrWorker(); if (session) session
 // ---------------- voice text cleaning: no code, no emoji, no URLs ----------------
 const EMOJI_RE = /[\u{00B7}\u{1F000}-\u{1FAFF}\u{2000}-\u{206F}\u{20E3}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2500}-\u{25FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE00}-\u{FE0F}\u{200D}\u{1F1E6}-\u{1F1FF}]/gu;
 
+// URL -> spoken form: instead of dropping bare URLs (the voice would read
+// nothing), turn the punctuation into words so it is heard naturally.
+// Trailing slash is dropped; scheme kept as-is; numbers read by the voice.
+function speakUrl(u, lang) {
+  const it = lang !== "en";
+  let s = u.replace(/^https?:\/\//, (m) => m.replace(/:\/\//, " "));
+  s = s.replace(/\/$/, "");                 // no trailing slash
+  s = s.replace(/\./g, " punto ");
+  s = s.replace(/:/g, it ? " duepunti " : " colon ");
+  s = s.replace(/\//g, " slash ");
+  return " " + s + " ";
+}
+
 // ---------------- LaTeX -> spoken language (for the voice) ----------------
 // Two-stage trick, stage 1: the LaTeX subset a chat model actually emits is
 // converted to spoken language in the language of the voice; edge-tts then
@@ -862,6 +921,30 @@ const GREEK = { alpha:"alfa", beta:"beta", gamma:"gamma", delta:"delta", epsilon
 const GREEK_IT = { theta:"teta", phi:"fi", chi:"ki", upsilon:"ipsilon" };
 const GREEK_EN = { theta:"theta", phi:"phi", chi:"kai", upsilon:"upsilon" };
 const MATH_WRAPPERS = new Set(["left", "right", "mathrm", "text", "mathbb", "mathbf", "mathcal", "displaystyle"]);
+// Unicode Greek glyphs: the model sometimes emits a bare "ε" instead of the
+// "\epsilon" command, and TTS voices read a raw Greek glyph as silence/garble.
+// Map every letter to its spoken name; the language form reuses GREEK/GREEK_IT/GREEK_EN.
+const GREEK_SYM = { "α":"alpha","β":"beta","γ":"gamma","δ":"delta","ε":"epsilon","ζ":"zeta","η":"eta","θ":"theta","ι":"iota","κ":"kappa","λ":"lambda","μ":"mu","ν":"nu","ξ":"xi","ο":"omicron","π":"pi","ρ":"rho","σ":"sigma","ς":"sigma","τ":"tau","υ":"upsilon","φ":"phi","χ":"chi","ψ":"psi","ω":"omega" };
+function greekSymbolSpoken(sym, lang) {
+  const base = GREEK_SYM[sym.toLowerCase()];
+  if (!base) return sym;
+  const it = lang !== "en";
+  const spoken = it ? (GREEK_IT[base] || GREEK[base]) : (GREEK_EN[base] || GREEK[base]);
+  return spoken || base;
+}
+// LaTeX Greek command -> normalized map key. The \var* variants (\varepsilon,
+// \varphi, \varpi, \varkappa, \varrho, \varsigma, \vartheta) are the same
+// letters as their base forms but are absent from the maps; without
+// normalizing them the command name is dropped and the letter never spoken.
+function greekCmdKey(cmd) {
+  const k = cmd.toLowerCase();
+  if (GREEK[k] || GREEK_IT[k] || GREEK_EN[k]) return k;
+  if (k.startsWith("var")) {
+    const base = k.slice(3);
+    if (GREEK[base] || GREEK_IT[base] || GREEK_EN[base]) return base;
+  }
+  return null;
+}
 
 function ttsMath(t, lang) {
   const it = lang !== "en";
@@ -890,9 +973,9 @@ function ttsMath(t, lang) {
       } else if (cmd === "sqrt") {
         const a = readArg();
         out += " " + (it ? "radice di" : "square root of") + " " + ttsMath(a, lang) + " ";
-      } else if (GREEK[cmd.toLowerCase()] || GREEK_IT[cmd.toLowerCase()] || GREEK_EN[cmd.toLowerCase()]) {
-        const k = cmd.toLowerCase();
-        out += " " + (it ? (GREEK_IT[k] || GREEK[k]) : (GREEK_EN[k] || GREEK[k])) + " ";
+      } else if (greekCmdKey(cmd)) {
+        const gk = greekCmdKey(cmd);
+        out += " " + (it ? (GREEK_IT[gk] || GREEK[gk]) : (GREEK_EN[gk] || GREEK[gk])) + " ";
       } else if (MATH_WORDS[cmd]) {
         out += " " + (it ? MATH_WORDS[cmd][0] : MATH_WORDS[cmd][1]) + " ";
       } else if (MATH_WRAPPERS.has(cmd) || cmd === "," || cmd === ";" || cmd === ":" || cmd === "!" || cmd === " " || cmd === "quad" || cmd === "qquad") {
@@ -919,6 +1002,11 @@ function moneyWord(n, lang) {
   return it ? (one ? "dollaro" : "dollari") : (one ? "dollar" : "dollars");
 }
 
+// Unicode sub/superscript digits: edge-tts reads a raw "₀"/"²" as silence, so
+// spell the index out the way the LaTeX _/^ passes do. A run of digits is
+// spoken as one number ("x₁₂" -> "con indice 12").
+const SUB_DIGIT = { "₀":"0","₁":"1","₂":"2","₃":"3","₄":"4","₅":"5","₆":"6","₇":"7","₈":"8","₉":"9" };
+const SUP_DIGIT = { "⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6","⁷":"7","⁸":"8","⁹":"9" };
 function ttsText(raw, lang) {
   return raw
     // math: $...$ / $$...$$ spoken as spoken language (same delimiters/guards
@@ -938,6 +1026,15 @@ function ttsText(raw, lang) {
     // LaTeX math without $ delimiters: \( ... \) inline, \[ ... \] display
     .replace(/\\\(([\s\S]+?)\\\)/g, (_m, t) => " " + ttsMath(t, lang) + " ")
     .replace(/\\\[([\s\S]+?)\\\]/g, (_m, t) => " " + ttsMath(t, lang) + " ")
+    // bare Unicode Greek letters: the model sometimes emits a glyph (e.g.
+    // U+03B5) where LaTeX would use a command. TTS voices read a raw Greek
+    // glyph as silence/garble, so speak it as a word instead. Ranges cover
+    // uppercase U+0391-03A9 and lowercase U+03B1-03C9 (incl. final sigma).
+    .replace(/[Α-Ωα-ω]/gu, (sym) => " " + greekSymbolSpoken(sym, lang) + " ")
+    // Unicode subscripts/superscripts (ε₀, x², 10⁵): a raw digit-sub/superscript
+    // is silence to the voice, so say the index like the LaTeX _/^ passes do.
+    .replace(/[₀-₉]+/gu, (run) => " " + (lang !== "en" ? "con indice " : "sub ") + run.replace(/[₀-₉]/gu, (c) => SUB_DIGIT[c]) + " ")
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (run) => " " + (lang !== "en" ? "elevato a " : "to the power of ") + run.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/gu, (c) => SUP_DIGIT[c]) + " ")
     // Windows paths (E:\AI\NEXUS, C:\Users\x): keep the folder/file names, the
     // backslashes become pauses. Runs BEFORE the residual-LaTeX strip below,
     // which would otherwise eat "\AI" / "\NEXUS" as stray \commands. Math is
@@ -961,8 +1058,7 @@ function ttsText(raw, lang) {
     // ordered markers keep the number, drop the dot/paren: "1. text" -> "1 text"
     .replace(/^[ \t]*(\d+)[.)](?=[ \t])/gm, "$1 ")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")    // markdown links: keep the text
-    .replace(/https?:\/\/\S+/g, " ")             // bare URLs (before |/ -> space,
-                                                 //  which would break the ://)
+    .replace(/https?:\/\/\S+/g, (u) => speakUrl(u, lang))   // bare URLs spoken
     // currency pass: every surviving $ is spoken as a word - digit-adjacent
     // forms keep their number ("$100", "$ 100", "100$", "100 $" -> "100
     // dollari"), bare currency use ("prezzo in $") -> "dollari". The word form
@@ -994,8 +1090,12 @@ const SENT_END_RE = /^([\s\S]*?(?:[!?…]|[.](?!\d))+[)\]"']*)(\s+|$)/;
 const NUM_DOT_TAIL = /\d\.$/;
 
 // ---------------- language detection (stopword heuristic) ----------------
-const IT_WORDS = new Set("il lo la i gli le un uno una di a da in con su per tra fra è ci non che si ma ho hai ha del della allo delle questo questa come anche molto poi già così perché quindi altro ancora sempre mai più meno mio tua suo nostro vostro loro cosa chi quando dove quanto bene male ora oggi adesso".split(/\s+/));
-const EN_WORDS = new Set("the of and to in is are was were be been for it with as on that this these those have has had not no you i he she we they them do does did can could will would shall should what how why when where who whom which there here just very also but because so now yes okay great sure please thanks hello hi hey cool nice good bad new old big small".split(/\s+/));
+const IT_WORDS = new Set("il lo la i gli le un uno una di a da in con su per tra fra è ci non che si ma ho hai ha del della allo delle questo questa come anche molto poi già così perché quindi altro ancora sempre mai più meno mio tua suo nostro vostro loro cosa chi quando dove quanto bene male ora oggi adesso io tu lui lei noi voi sono era erano stato essere oppure cioè invece mentre prima dopo senza sopra sotto ciao grazie prego".split(/\s+/));
+const EN_WORDS = new Set("the of and to in is are was were be been for it with as on that this these those have has had not no you i he she we they them do does did can could will would shall should what how why when where who whom which there here just very also but because so now yes okay great sure please thanks hello hi hey cool nice good bad new old big small my your his its our their me him her us am at by from more most some any all both each than too then once about into over".split(/\s+/));
+// Words valid in BOTH languages: a single-word message made only of these
+// ("no", "ok", "si", ...) carries no language signal and must inherit the
+// conversation language instead of flipping it.
+const AMBIGUOUS = new Set(["no", "ok", "okay", "si", "fine", "stop"]);
 
 function langOf(text) {
   const words = text.toLowerCase().replace(/[^\p{L}\s']/gu, " ").split(/\s+/);
@@ -1004,6 +1104,39 @@ function langOf(text) {
     if (IT_WORDS.has(w)) si++;
     if (EN_WORDS.has(w)) se++;
   }
+  return se > si ? "en" : "it";
+}
+
+// ---------------- language detection (stopword heuristic) ----------------
+// Strict detector used on CLEAN prose (the model's reply sentences): returns
+// "it"/"en" when confident, null otherwise. The conversation language is NOT
+// guessed from the user message (pasted code/logs would flip it); it is read
+// from the reply and inherited turn to turn.
+function detectLang(text) {
+  const t = text || "";
+  const words = t.toLowerCase().replace(/[^\p{L}\s']/gu, " ").split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  let si = 0, se = 0;
+  for (const w of words) {
+    if (IT_WORDS.has(w)) si++;
+    if (EN_WORDS.has(w)) se++;
+  }
+  let itOnly = false, enOnly = false;
+  if (words.length <= 3) {
+    for (const w of words) {
+      if (AMBIGUOUS.has(w)) continue;
+      if (IT_WORDS.has(w)) itOnly = true;
+      if (EN_WORDS.has(w)) enOnly = true;
+    }
+  }
+  const strong = (itOnly && !enOnly) || (enOnly && !itOnly);
+  const confident =
+    strong ||
+    (si >= 2 && si !== se) ||
+    (se >= 2 && si !== se) ||
+    /[àèéìòù]/i.test(t) ||
+    (words.length >= 3 && si + se >= 1);
+  if (!confident) return null;
   return se > si ? "en" : "it";
 }
 
@@ -1794,7 +1927,7 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         // prompt text (with current date and attached document)
         const opts = {};
         if (images?.length) opts.images = images.map((im) => ({ type: "image", data: im.data, mimeType: im.mimeType }));
-        let promptText = (text?.trim() || "(see attachments)") + "\n\n" + todayLine();
+        let promptText = (text?.trim() || "(see attachments)") + "\n\n" + todayLine() + "\n" + webSearchRule();
         if (doc) promptText += `\n\n[Attached document: ${doc.name}]\n${doc.text}`;
         // PDF: text extracted server-side with unpdf — the same library the pi
         // stack uses for PDFs. Extraction is textual, not vision: the model
@@ -1811,13 +1944,13 @@ if (req.method === "POST" && url.pathname === "/model/select") {
           }
         }
 
-        // language decided ONCE per answer (from the user message): the voice
-        // stays coherent chunk to chunk even if one sentence is in another language
-        const userLang = langOf(text || "");
-        const respVoice = await pickVoiceFor(userLang);
-        // English drift guard: a resumed conversation full of Italian drags the
-        // model along despite the system prompt; reinforce at the turn level
-        if (userLang === "en") promptText += "\n\n(The user is writing in English: reply in English.)";
+        // Language is NOT guessed from the user message: pasted code/logs would
+        // flip it. The guard stays neutral (pasted material is content, not the
+        // user's voice) and the conversation language is read from the model's
+        // own reply (first sentence) in the TTS loop below.
+        let turnVoice = await pickVoiceFor(lastLang);
+        let turnVoiceSet = false;
+        promptText += "\n\n(Answer in the language of the user's own sentences. Pasted code, logs and quotes are content, not the user's voice: they do not set the conversation language.)";
 
         // --- per-sentence TTS: each complete sentence is synthesized and sent
         // as a chunk {text, url}; the pipeline is sequential (order guaranteed) ---
@@ -1967,7 +2100,7 @@ if (req.method === "POST" && url.pathname === "/model/select") {
             .replace(/^[ \t]*(\d+)[.)](?=[ \t])/, "$1 ")           // ordered: keep the number
             .replace(/^#{1,6}\s+/, "");                              // heading marker
           s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");             // link -> text
-          s = s.replace(/https?:\/\/\S+/g, " ");                      // url -> silence
+          s = s.replace(/https?:\/\/\S+/g, (u) => speakUrl(u, lang));   // url -> spoken
           const clean = ttsText(s, lang);
           if (!clean) return null;
           return /[.!?:;…]\s*$/.test(clean) ? clean : clean + ".";    // sentence end = pause
@@ -1991,11 +2124,20 @@ if (req.method === "POST" && url.pathname === "/model/select") {
           // partial increments, never chunked nor voiced (no audio in them)
           ttsChain = ttsChain.then(async () => {
             const clean = spokenOf(raw, langOf(raw));   // voice: projection; chat: raw below
+            // first voiced chunk decides the conversation language for this turn
+            // (clean prose, reliable): update lastLang + voice before synthesizing.
+            if (!turnVoiceSet) {
+              const d = detectLang(raw);
+              if (d) {
+                turnVoiceSet = true;
+                if (d !== lastLang) { lastLang = d; turnVoice = await pickVoiceFor(d); }
+              }
+            }
             // code/emoji only, or muted: nothing to read, the chunk goes silent
             if (!clean || muted) return emitRun("chunk", { text: raw, url: null, from: piece.from, to: piece.to });
             // start streaming synthesis (RAM buffer, no files on disk)
-            synth(clean, respVoice);
-            emitRun("chunk", { text: raw, url: `/tts?text=${encodeURIComponent(clean)}&v=${encodeURIComponent(respVoice)}`, from: piece.from, to: piece.to });
+            synth(clean, turnVoice);
+            emitRun("chunk", { text: raw, url: `/tts?text=${encodeURIComponent(clean)}&v=${encodeURIComponent(turnVoice)}`, from: piece.from, to: piece.to });
           });
           return ttsChain;
         };
@@ -2190,6 +2332,6 @@ if (req.method === "POST" && url.pathname === "/model/select") {
   res.writeHead(404); res.end();
 });
 
-server.listen(PORT, "0.0.0.0", () => console.log(`NEXUS ready: http://localhost:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`NEXUS ready: http://localhost:${PORT}`));
 // pre-warm the TTS worker: the first chunk does not pay the Python startup cost
 ensureWorker();

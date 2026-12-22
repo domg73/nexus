@@ -96,9 +96,12 @@ set /p CFG_KEY=  API key [local]:
 if "%CFG_KEY%"=="" set CFG_KEY=local
 
 set /p CFG_HOST=  Public host for artifact links, optional [empty = localhost:port]:
+set /p CFG_BIND=  Bind address, 0.0.0.0 for LAN [127.0.0.1]:
+if "%CFG_BIND%"=="" set CFG_BIND=127.0.0.1
 > config.json (
   echo {
   echo   "port": %CFG_PORT%,
+  echo   "host": "%CFG_BIND%",
   echo   "publicHost": "%CFG_HOST%",
   echo   "historyMessages": 24,
   echo   "llm": {
@@ -117,12 +120,17 @@ set /p CFG_HOST=  Public host for artifact links, optional [empty = localhost:po
   echo     "enabled": false,
   echo     "defaultTtlH": 168,
   echo     "maxTtlH": 720
+  echo   },
+  echo   "exa": {
+  echo     "apiKey": ""
   echo   }
   echo }
 )
 echo   config.json created - edit it anytime to change settings.
 echo   NOTE: pi.tools stays false (safety): the agent file tools
 echo   (write/edit/bash/...) are enabled ONLY by editing config.json manually.
+echo   NOTE: exa.apiKey is empty by default - fill it in config.json to
+echo   use your own Exa plan (without it, searches run on the anonymous tier).
 
 :finish
 echo.
