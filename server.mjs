@@ -1480,6 +1480,11 @@ if (req.method === "POST" && url.pathname === "/model/select") {
       const out = (p ? msgs : msgs.slice(-HISTORY_MSGS)).map((m) => {
         let t = textOf(m).trim();
         if (m.role === "user") t = t.replace(/\n\nCurrent date:[^\n]*\n?/g, "").trim(); // strip the injected date line
+        // strip the per-turn language guard appended to the stored prompt (it is
+        // model-facing, not something the user typed; it must not leak into cards)
+        if (m.role === "user") t = t.replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
+        // strip the per-turn web-search rule line too (model-facing)
+        if (m.role === "user") t = t.replace(/\n?(?:Use the web_search tool when up-to-date[^\n]*|Web search is currently disabled[^\n]*)\s*$/, "").trim();
         // per-message cap for the UI import: 30k covers long code answers
         // (a whole game in html); the old 3k cap truncated them
         if (t.length > 30000) t = t.slice(0, 30000) + " …";
@@ -1546,6 +1551,11 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         const m = msgs[i];
         let t = textOf(m).trim();
         if (m.role === "user") t = t.replace(/\n\nCurrent date:[^\n]*\n?/g, "").trim(); // strip the injected date line
+        // strip the per-turn language guard appended to the stored prompt (it is
+        // model-facing, not something the user typed; it must not leak into cards)
+        if (m.role === "user") t = t.replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
+        // strip the per-turn web-search rule line too (model-facing)
+        if (m.role === "user") t = t.replace(/\n?(?:Use the web_search tool when up-to-date[^\n]*|Web search is currently disabled[^\n]*)\s*$/, "").trim();
         if (t.length > 30000) t = t.slice(0, 30000) + " …"; // same per-message cap as /history
         if (!t) continue;
         let body;

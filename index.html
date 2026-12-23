@@ -677,7 +677,7 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
    The version updates on its own in the brand (topbar) and in the About modal;
    it is not scattered through the markup, so it is easy to find and change.
    ========================================================================== */
-const APP_VERSION = "1.0.3";
+const APP_VERSION = "1.0.4";
 // the version lives only here: inject it into the brand (topbar) and the About modal
 {
   const v = "v" + APP_VERSION;
@@ -1147,6 +1147,33 @@ function mdNormalize(text){
   if (((text.match(/^```/gm) || []).length) % 2 === 1) text += "\n```";
   return text;
 }
+// clipboard with fallback: async API when available (secure context), else a
+// temporary textarea + execCommand so copy still works over http/LAN and on
+// older browsers; always gives visual feedback. Top-level so every copy button
+// (codebox, chat message, share url, share token) can reach it.
+async function copyText(text, btn) {
+  let ok = false;
+  if (btn) { const old = btn.textContent; btn.textContent = t("copied"); setTimeout(() => { btn.textContent = old; }, 1400); }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch { /* fall through to execCommand */ }
+  if (!ok) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch { ok = false; }
+  }
+  return ok;
+}
 function renderMd(el, text){
   text = mdNormalize(text);
   el.innerHTML = DOMPurify.sanitize(marked.parse(text), { ADD_ATTR: ["class", "aria-hidden"] });
@@ -1160,8 +1187,8 @@ function renderMd(el, text){
     const box = document.createElement("div"); box.className = "codebox";
     const head = document.createElement("div"); head.className = "codebox-head";
     const lab = document.createElement("span"); lab.className = "codebox-lang"; lab.textContent = langName;
-    const btn = document.createElement("button"); btn.className = "codebox-copy"; btn.textContent = t("copy");
-    btn.onclick = () => navigator.clipboard.writeText(pre.innerText).then(() => { btn.textContent = t("copied"); setTimeout(() => (btn.textContent = t("copy")), 1200); });
+    const btn = document.createElement("button"); btn.className = "codebox-copy"; btn.textContent = "\u2398 " + t("copy"); btn.title = t("copy");
+btn.onclick = () => copyText(pre.innerText, btn);
     head.appendChild(lab); head.appendChild(btn);
     pre.parentNode.insertBefore(box, pre); box.appendChild(head); box.appendChild(pre);
   });
@@ -1653,8 +1680,8 @@ async function send(text){
     if (metaStats !== null) {
       const meta = document.createElement("div"); meta.className = "meta";
       meta.textContent = metaStats;
-      const cp = document.createElement("button"); cp.className = "msg-action"; cp.textContent = t("copy");
-      cp.onclick = () => navigator.clipboard.writeText(content).then(() => { cp.textContent = t("copied"); setTimeout(() => (cp.textContent = t("copy")), 1200); });
+      const cp = document.createElement("button"); cp.className = "msg-action"; cp.textContent = "\u2398 " + t("copy");
+      cp.onclick = () => copyText(content, cp);
       meta.appendChild(cp);
       assistant.row.parentNode.insertBefore(meta, assistant.row.nextSibling);
       scroll();
@@ -2493,7 +2520,7 @@ function decorateShareLinks(el){
       try {
         const r = await fetch("/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: rel }) });
         const j = await r.json();
-        if (r.ok) { try { await navigator.clipboard.writeText(j.url); } catch {} a.href = j.url; }
+        if (r.ok) { await copyText(j.url, b); a.href = j.url; }
       } catch {}
       finally { shareBusy = false; }
     };
@@ -2515,7 +2542,7 @@ async function loadShares(){
       const sp = document.createElement("span"); sp.className = "spath"; sp.textContent = s.path;
       const ex = document.createElement("span"); ex.className = "sexp"; ex.textContent = t("share_expires") + " " + when;
       const cp = document.createElement("button"); cp.textContent = "\ud83d\udd17 " + t("share_copy");
-      cp.onclick = async () => { try { await navigator.clipboard.writeText((j.base || "") + "/s/" + s.token); cp.textContent = "\u2713"; setTimeout(() => (cp.textContent = "\ud83d\udd17 " + t("share_copy")), 1200); } catch {} };
+      cp.onclick = async () => { await copyText((j.base || "") + "/s/" + s.token, cp); };
       const rv = document.createElement("button"); rv.textContent = "\u2715"; rv.title = t("close");
       rv.onclick = async () => { await fetch("/share", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: s.token }) }); loadShares(); };
       row.appendChild(sp); row.appendChild(ex); row.appendChild(cp); row.appendChild(rv);
