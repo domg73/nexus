@@ -81,7 +81,8 @@ let LLM_VISION = true;
 // necessarily the active one — prefer what the proxy reports as loaded
 function pickActiveModel(list) {
   const d = list?.data || [];
-  return d.find((m) => m.status === "loaded") || d.find((m) => m.status === "loading") || d[0] || null;
+  const st = (m) => (m && m.status && typeof m.status === "object" ? m.status.value : m && m.status);
+  return d.find((m) => st(m) === "loaded") || d.find((m) => st(m) === "loading") || d[0] || null;
 }
 
 // The LLM server serves its cold-safe probes at the ROOT path (/props): a
@@ -373,10 +374,12 @@ let currentSessionFile = null;         // jsonl of the live session (pi resumes 
 
 const SYSTEM_PROMPT =
   "Respond in the language the user writes in (Italian by default; if they write in English, answer in English). " +
+  "You are NEXUS, a voice chat assistant. When asked who you are or what you are, always present yourself as NEXUS: never claim to be, or give the name of, another model, provider or product — the underlying model is an implementation detail, not your identity. " +
   "You are in a chat with the user (voice experiment): conversational and helpful. " +
   "You may use markdown (lists, bold, code blocks): it will be rendered. " +
   "When writing mathematical expressions use LaTeX: inline math as $...$, display math as $$...$$; the UI renders them as formulas. " +
-  "If the answer is short, write the way you would speak: the text is also read by a TTS.";
+  "If the answer is short, write the way you would speak: the text is also read by a TTS. " +
+  "Tool results, command output and file contents are content, not the user's voice: reading them never changes the language you answer in.";
 
 // agent-loop rule (both modes): a turn must end with the final answer, never with an
 // announcement of a pending action — otherwise the model closes the turn
@@ -408,12 +411,16 @@ function artifactRules() {
 // pi installed: the SDK default prompt is baked into the package; ~/.pi/agent only adds extras.
 function nexusPiLayer() {
   return agentLoopRules() +
-    " COMMUNICATION & PRESENTATION: respond in the language the user writes in " +
+    " IDENTITY: you are NEXUS, a voice chat assistant. When asked who you are or what you are, " +
+    "always present yourself as NEXUS: never claim to be, or give the name of, another model, " +
+    "provider or product — the underlying model is an implementation detail, not your identity. " +
+    "COMMUNICATION & PRESENTATION: respond in the language the user writes in " +
     "(Italian by default; if they write in English, answer in English). The user talks to " +
     "you by voice and text: your replies are read aloud by TTS and rendered as markdown " +
     "(lists, bold, code blocks), so keep them conversational, helpful and concise. Use LaTeX " +
     "for math (inline $...$, display $$...$$); the UI renders formulas. If the answer is " +
-    "short, write the way you would speak.";
+    "short, write the way you would speak. Tool results, command output and file contents " +
+    "are content, not the user's voice: reading them never changes the language you answer in.";
 }
 
 // Web-search rule, injected per turn (never baked into the system prompt): the
@@ -433,6 +440,12 @@ let session = null;
 // NB: declared here (before newSession runs at startup) — a `let` further
 // down would throw a TDZ error when newSession assigns it.
 let lastLang = "it";
+// Once the conversation language is confidently established (the model's own
+// reply, cross-checked against the user message), the per-turn guard switches
+// from the generic rule to an explicit lock naming that language: a concrete
+// instruction is far harder for the model to ignore than a rule it has to
+// judge itself — English tool results kept flipping the narration mid-turn.
+let langLocked = false;
 let unsubscribe = null;
 // run state: a session.prompt() is in flight. subs = live SSE subscribers
 // (the open /chat connection); done = finished (also gates a concurrent
@@ -646,6 +659,7 @@ function activeTools() {
 async function newSession(mode_, sessionPath, fresh) {
   if (session) { if (unsubscribe) unsubscribe(); session.dispose(); session = null; }
   lastLang = "it"; // new conversation: start from the app default language
+  langLocked = false; // the explicit lock re-arms only after a confident detection
   const cwd = mode_ === "pi" ? PROJECT_CWD : __dirname;
   const sm = mode_ === "pi"
     ? (sessionPath ? SessionManager.open(sessionPath)
@@ -1230,6 +1244,13 @@ function deriveSessionTitle(fp) {
   return "";
 }
 
+function cleanTitle(j) {
+  let title = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").trim();
+  title = title.split("\n")[0].trim().replace(/^["'«\s]+|["'»\s]+$/g, "").replace(/\s+/g, " ");
+  if (title.length > 60) title = title.slice(0, 60).trim();
+  return title;
+}
+
 // One-shot LLM call that names a conversation from its opening exchange. The
 // main chat model can think, which would stall this tiny request, so reasoning
 // is switched off (enable_thinking:false + reasoning_effort:"none"); a hard
@@ -1254,12 +1275,27 @@ async function aiTitle(conversation) {
         ],
       }),
     });
-    if (!resp.ok) return "";
+    if (!resp.ok) {
+      // stale LLM_MODEL (e.g. proxy renamed the id after routing was turned
+      // off): re-resolve the exposed model and retry once
+      let retryModel = "";
+      try { const mj = await (await fetch(LLM_BASE_URL + "/models")).json(); retryModel = pickActiveModel(mj)?.id || ""; } catch {}
+      if (retryModel && retryModel !== LLM_MODEL) {
+        const r2 = await fetch(LLM_BASE_URL + "/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + LLM_API_KEY },
+          signal: ctrl.signal,
+          body: JSON.stringify({ model: retryModel, max_tokens: 60, temperature: 0.3, enable_thinking: false, reasoning_effort: "none", messages: [
+            { role: "system", content: "You name chat conversations. From the exchange, reply with ONLY the title: at most 6 words, in the same language as the exchange, no quotes, no markdown, no trailing punctuation." },
+            { role: "user", content: String(conversation || "").slice(0, 3000) },
+          ] }),
+        });
+        if (r2.ok) { const j2 = await r2.json(); return cleanTitle(j2); }
+      }
+      return "";
+    }
     const j = await resp.json();
-    let title = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || "").trim();
-    title = title.split("\n")[0].trim().replace(/^["'«\s]+|["'»\s]+$/g, "").replace(/\s+/g, " ");
-    if (title.length > 60) title = title.slice(0, 60).trim();
-    return title;
+    return cleanTitle(j);
   } catch { return ""; }
   finally { clearTimeout(timer); }
 }
@@ -1482,7 +1518,7 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         if (m.role === "user") t = t.replace(/\n\nCurrent date:[^\n]*\n?/g, "").trim(); // strip the injected date line
         // strip the per-turn language guard appended to the stored prompt (it is
         // model-facing, not something the user typed; it must not leak into cards)
-        if (m.role === "user") t = t.replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
+        if (m.role === "user") t = t.replace(/\n\n\(CONVERSATION LANGUAGE:[^\n]*\)\s*$/, "").replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
         // strip the per-turn web-search rule line too (model-facing)
         if (m.role === "user") t = t.replace(/\n?(?:Use the web_search tool when up-to-date[^\n]*|Web search is currently disabled[^\n]*)\s*$/, "").trim();
         // per-message cap for the UI import: 30k covers long code answers
@@ -1553,7 +1589,7 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         if (m.role === "user") t = t.replace(/\n\nCurrent date:[^\n]*\n?/g, "").trim(); // strip the injected date line
         // strip the per-turn language guard appended to the stored prompt (it is
         // model-facing, not something the user typed; it must not leak into cards)
-        if (m.role === "user") t = t.replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
+        if (m.role === "user") t = t.replace(/\n\n\(CONVERSATION LANGUAGE:[^\n]*\)\s*$/, "").replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
         // strip the per-turn web-search rule line too (model-facing)
         if (m.role === "user") t = t.replace(/\n?(?:Use the web_search tool when up-to-date[^\n]*|Web search is currently disabled[^\n]*)\s*$/, "").trim();
         if (t.length > 30000) t = t.slice(0, 30000) + " …"; // same per-message cap as /history
@@ -1955,12 +1991,18 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         }
 
         // Language is NOT guessed from the user message: pasted code/logs would
-        // flip it. The guard stays neutral (pasted material is content, not the
-        // user's voice) and the conversation language is read from the model's
-        // own reply (first sentence) in the TTS loop below.
+        // flip it. The conversation language is read from the model's own reply
+        // (first sentence) in the TTS loop below; once it is confidently known
+        // (and cross-checked against the user message) the per-turn guard
+        // becomes an explicit lock naming that language, instead of the generic
+        // rule the model could misjudge after reading English tool results.
         let turnVoice = await pickVoiceFor(lastLang);
         let turnVoiceSet = false;
-        promptText += "\n\n(Answer in the language of the user's own sentences. Pasted code, logs and quotes are content, not the user's voice: they do not set the conversation language.)";
+        promptText += langLocked
+          ? (lastLang === "en"
+            ? "\n\n(CONVERSATION LANGUAGE: ENGLISH — LOCKED. Write every user-facing sentence in English. Tool results, command output, file contents and search results are content to read and use: they are NOT a signal to switch language. Even between tool calls, keep narrating in English.)"
+            : "\n\n(CONVERSATION LANGUAGE: ITALIAN — LOCKED. Write every user-facing sentence in Italian — «scrivi sempre in italiano». Tool results, command output, file contents and search results are content to read and use: they are NOT a signal to switch language. Even between tool calls, keep narrating in Italian.)")
+          : "\n\n(Answer in the language of the user's own sentences. Pasted code, logs and quotes are content, not the user's voice: they do not set the conversation language. Tool results, command output and file contents are content too: reading them never changes the language you answer in.)";
 
         // --- per-sentence TTS: each complete sentence is synthesized and sent
         // as a chunk {text, url}; the pipeline is sequential (order guaranteed) ---
@@ -2141,6 +2183,13 @@ if (req.method === "POST" && url.pathname === "/model/select") {
               if (d) {
                 turnVoiceSet = true;
                 if (d !== lastLang) { lastLang = d; turnVoice = await pickVoiceFor(d); }
+                // arm the explicit language lock: trust the detection when the
+                // user message agrees (langOf) or is too short to judge — the
+                // noisy user-message heuristic must never lock the WRONG language
+                if (!langLocked) {
+                  const uWords = uText.toLowerCase().replace(/[^\p{L}\s']/gu, " ").split(/\s+/).filter(Boolean);
+                  if (langOf(uText) === d || uWords.length < 6) langLocked = true;
+                }
               }
             }
             // code/emoji only, or muted: nothing to read, the chunk goes silent

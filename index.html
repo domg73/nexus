@@ -677,7 +677,7 @@ html[data-theme="light"] .codebox{background:#f8f9fc}
    The version updates on its own in the brand (topbar) and in the About modal;
    it is not scattered through the markup, so it is easy to find and change.
    ========================================================================== */
-const APP_VERSION = "1.0.4";
+const APP_VERSION = "1.0.5";
 // the version lives only here: inject it into the brand (topbar) and the About modal
 {
   const v = "v" + APP_VERSION;
@@ -1187,7 +1187,7 @@ function renderMd(el, text){
     const box = document.createElement("div"); box.className = "codebox";
     const head = document.createElement("div"); head.className = "codebox-head";
     const lab = document.createElement("span"); lab.className = "codebox-lang"; lab.textContent = langName;
-    const btn = document.createElement("button"); btn.className = "codebox-copy"; btn.textContent = "\u2398 " + t("copy"); btn.title = t("copy");
+    const btn = document.createElement("button"); btn.className = "codebox-copy"; btn.textContent = t("copy"); btn.title = t("copy");
 btn.onclick = () => copyText(pre.innerText, btn);
     head.appendChild(lab); head.appendChild(btn);
     pre.parentNode.insertBefore(box, pre); box.appendChild(head); box.appendChild(pre);
@@ -1680,7 +1680,7 @@ async function send(text){
     if (metaStats !== null) {
       const meta = document.createElement("div"); meta.className = "meta";
       meta.textContent = metaStats;
-      const cp = document.createElement("button"); cp.className = "msg-action"; cp.textContent = "\u2398 " + t("copy");
+      const cp = document.createElement("button"); cp.className = "msg-action"; cp.textContent = t("copy");
       cp.onclick = () => copyText(content, cp);
       meta.appendChild(cp);
       assistant.row.parentNode.insertBefore(meta, assistant.row.nextSibling);
