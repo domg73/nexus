@@ -523,41 +523,10 @@ function capSessionPayload(event) {
       }
     }
   }
-  // rolling budget: tool payloads older than the last 4 shrink to pointers,
-  // so the transcript (and every future prefill over it) stays bounded no
-  // matter how long the session runs: tools-off sessions stay lean by nature,
-  // tools-on sessions must not grow into minutes-long prefills
-  const trs = [];
-  for (let i = 0; i < msgs.length; i++) {
-    const m = msgs[i];
-    if (m?.role === "toolResult" && Array.isArray(m.content)) trs.push(i);
-  }
-  for (const i of trs.slice(0, Math.max(0, trs.length - 4))) {
-    for (const b of msgs[i].content) {
-      if (b && b.type === "text" && typeof b.text === "string" && b.text.length > 2048) {
-        b.text = b.text.slice(0, 2048) + "\n…[old tool output trimmed from context: rerun the tool if you need it again]";
-      }
-    }
-  }
-  // same rolling budget on the model's OWN payloads: write/edit arguments of
-  // old tool calls become pointers too (the file on disk keeps them whole) —
-  // otherwise twenty 20KB writes stay full forever and every step re-prefills them
-  const tcs = [];
-  for (let i = 0; i < msgs.length; i++) {
-    const m = msgs[i];
-    if (m?.role === "assistant" && Array.isArray(m.content)) {
-      for (const b of m.content) if (b && b.type === "toolCall") tcs.push(b);
-    }
-  }
-  for (const b of tcs.slice(0, Math.max(0, tcs.length - 4))) {
-    if (b.arguments && typeof b.arguments === "object") {
-      for (const k of ["content", "newText", "new_text"]) {
-        if (typeof b.arguments[k] === "string" && b.arguments[k].length > 2048) {
-          b.arguments[k] = b.arguments[k].slice(0, 2048) + "\n…[old tool-call payload trimmed from context: the file on disk keeps it whole]";
-        }
-      }
-    }
-  }
+  // append-only: only the just-arrived payload is capped (above). Older
+  // messages are NEVER rewritten — every mutation invalidates llama.cpp's
+  // prefix cache and forces a near-full re-prefill of everything after it.
+  // Long sessions are bounded by pi-vcc compaction, not by retroactive trims.
 }
 
 function capPayload(v) {
@@ -649,11 +618,19 @@ function makeLoader(mode_) {
 }
 
 function activeTools() {
-  // web_search follows the UI toggle (webSearchOn), builtins follow pi.tools
-  const names = [];
-  if (webSearchOn) names.push("web_search");
-  if (toolsOn) names.push("bash", "read", "write", "edit", "grep", "ls");
-  try { session.setActiveToolsByName(names); } catch {}
+  // Preserve whatever the extensions activated on session_start (vcc_recall,
+  // codemode, undo, source_check/fetch_content/get_search_content, web_enable,
+  // mcp__comfy, ...): NEXUS only manages its own two levers — web_search
+  // (UI toggle) and the builtin file/shell tools (pi.tools config) — so the
+  // system prompt keeps the full extension tool set, like pi CLI.
+  try {
+    const names = new Set(session.getActiveToolNames());
+    if (webSearchOn) names.add("web_search"); else names.delete("web_search");
+    const builtins = ["bash", "read", "write", "edit", "grep", "ls"];
+    if (toolsOn) builtins.forEach((b) => names.add(b));
+    else builtins.forEach((b) => names.delete(b));
+    session.setActiveToolsByName([...names]);
+  } catch {}
 }
 
 async function newSession(mode_, sessionPath, fresh) {
@@ -1222,7 +1199,9 @@ function todayLine() {
 }
 
 // pi never titles sessions: derive a display title from the first user message
-// in the .jsonl (same 48-char trim + injected date-line strip as /history)
+// in the .jsonl (same 48-char trim as /history; all injected lines stripped —
+// date, web-search rule, language guards — otherwise the placeholder title
+// would read e.g. "ciaoUse the web_search tool when up-to-date info…")
 function deriveSessionTitle(fp) {
   try {
     const fd = fs.openSync(fp, "r");
@@ -1237,7 +1216,12 @@ function deriveSessionTitle(fp) {
       const c = ev.message.content;
       if (typeof c === "string") text = c;
       else if (Array.isArray(c)) { for (const b of c) { if (b && b.type === "text" && typeof b.text === "string") { text = b.text; break; } } }
-      text = text.replace(/\n\nCurrent date:[^\n]*\n?/g, "").replace(/\s+/g, " ").trim();
+      text = text.replace(/\n\nCurrent date:[^\n]*\n?/g, "")
+        .replace(/\n?(?:Use the web_search tool when up-to-date[^\n]*|Web search is currently disabled[^\n]*)/g, "")
+        .replace(/\n\n\(CONVERSATION LANGUAGE:[^\n]*\)/g, "")
+        .replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)/g, "")
+        .replace(/\n\n\(The user is writing in [^\n]*\)/g, "")
+        .replace(/\s+/g, " ").trim();
       if (text) return text.length > 48 ? text.slice(0, 48) + "…" : text;
     }
   } catch {}
@@ -2249,14 +2233,34 @@ if (req.method === "POST" && url.pathname === "/model/select") {
         const answer = session.getLastAssistantText() || full;
         const ms = Date.now() - t0;
 
-        // first-turn auto-title (pi mode): name the session from its opening
-        // exchange, once. getSessionName() is the gate — a session that already
-        // carries a name is never renamed, even if the topic shifts later on.
+        // auto-title (pi mode): like chat mode, wait for two full exchanges
+        // (real topic, not a trivial opener) before naming the session from
+        // its context, once. getSessionName() is the gate — a session that
+        // already carries a name is never renamed, even if the topic shifts
+        // later on. Until then the sidebar shows the derived placeholder.
         if (mode === "pi") {
           try {
             const sm = session.sessionManager;
-            if (sm && typeof sm.getSessionName === "function" && !sm.getSessionName()) {
-              const autoT = await aiTitle("User: " + uText + "\nAssistant: " + answer);
+            const hist = (session.state?.messages || []).filter((m) => m.role === "user" || m.role === "assistant");
+            const userTurns = hist.filter((m) => m.role === "user").length;
+            if (sm && typeof sm.getSessionName === "function" && !sm.getSessionName() && userTurns >= 2) {
+              const textOf = (m) => {
+                const c = m.content;
+                if (typeof c === "string") return c;
+                if (Array.isArray(c)) return c.map((b) => (b && b.type === "text" ? b.text : "")).filter(Boolean).join("\n");
+                return "";
+              };
+              const conv = hist.map((m) => {
+                let t = textOf(m).trim();
+                if (m.role === "user") {
+                  t = t.replace(/\n\nCurrent date:[^\n]*\n?/g, "").trim();
+                  t = t.replace(/\n\n\(CONVERSATION LANGUAGE:[^\n]*\)\s*$/, "").replace(/\n\n\(Answer in the language of the user's own sentences[^\n]*\)\s*$/, "").replace(/\n\n\(The user is writing in [^\n]*\)\s*$/, "").trim();
+                  t = t.replace(/\n?(?:Use the web_search tool when up-to-date[^\n]*|Web search is currently disabled[^\n]*)\s*$/, "").trim();
+                }
+                const s = t.replace(/\s+/g, " ").trim();
+                return (m.role === "user" ? "User: " : "Assistant: ") + (s.length > 700 ? s.slice(0, 700) + "…" : s);
+              }).join("\n");
+              const autoT = await aiTitle(conv);
               if (autoT) { sm.appendSessionInfo(autoT); emitRun("title", { title: autoT }); }
             }
           } catch {}

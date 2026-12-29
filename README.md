@@ -38,7 +38,7 @@ So in chat mode the in-memory session on the server is only the scratch context 
 
 - Node.js 18+
 - Python 3.10+
-- A reachable LLM backend speaking the **llama.cpp server API** (llama.cpp server directly, or a proxy fronting it). Generic OpenAI-only endpoints are not supported: ctx/vision detection and cold/warm handling rely on the llama.cpp dialect
+- An **OpenAI-compatible** LLM endpoint — e.g. a llama.cpp server directly, or a proxy fronting one, exposed at a `/v1` base URL. llama.cpp is the tested reference; any server speaking the OpenAI chat-completions API works, though context-size/vision detection and cold/warm handling use llama.cpp-style extras when available
 
 ## Setup (portable)
 
@@ -57,7 +57,7 @@ To customize in advance, prepare `config.json` yourself before the setup (see be
 | `port` | HTTP port of the chat UI (default 8765) |
 | `host` | Bind address of the server (default `127.0.0.1` — loopback only). Set `0.0.0.0` to expose it on the LAN; the setup prompt asks for it |
 | `publicHost` | Optional: hostname (port included if needed) used in artifact links instead of `localhost:PORT` — e.g. `nexus.lan:8765` or a domain behind a reverse proxy |
-| `llm.baseUrl` | Endpoint of the llama.cpp-compatible backend, e.g. `http://127.0.0.1:9931/v1` |
+| `llm.baseUrl` | OpenAI-compatible endpoint (e.g. a llama.cpp server), e.g. `http://127.0.0.1:9931/v1` |
 | `llm.model` | Optional: model id to use. If omitted, the app follows whatever the backend reports as loaded. When the proxy lets the client choose (router mode), the picker in ⚙️ settings → Model selects the model explicitly and persists it here (sticky: the background poll never swaps away from a pinned model) |
 | `llm.apiKey` | API key (use `local` for local servers) |
 | `exa.apiKey` | Optional: your own Exa API key for web search — uses your account's plan instead of the anonymous per-IP tier (empty by default; on 402/429 the app falls back to the anonymous tier automatically) |
